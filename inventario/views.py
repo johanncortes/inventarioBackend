@@ -159,8 +159,14 @@ class RecursoViewSet(viewsets.ModelViewSet):
         perform_update se ejecuta al editar (PUT o PATCH). Se compara el código de
         ubicación de antes y de después: si es distinto, se crea un Movimiento
         de tipo "cambio_ubicacion" con las dos ubicaciones.
+
+        "motivo" no es un campo del recurso: es opcional y solo se guarda en el
+        historial (ej: "Se trasladó al laboratorio nuevo"). Se lee a mano de request.data.
         """
         ubicacion_anterior = serializer.instance.codigo_ubicacion
+        motivo = self.request.data.get('motivo', '')
+        if not isinstance(motivo, str):
+            motivo = ''
 
         # transaction.atomic(): el recurso y su movimiento se guardan juntos o no se guarda ninguno.
         with transaction.atomic():
@@ -172,6 +178,7 @@ class RecursoViewSet(viewsets.ModelViewSet):
                     usuario=self.request.user,
                     valor_anterior=ubicacion_anterior,
                     valor_nuevo=recurso.codigo_ubicacion,
+                    motivo=motivo.strip(),
                 )
 
     def destroy(self, request, *args, **kwargs):
