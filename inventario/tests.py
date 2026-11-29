@@ -11,6 +11,7 @@ Cómo correrlos:
 - CrearRecursoTests: solo el encargado crea recursos (J5, RNF-05).
 - BusquedaSinTildesTests: ?search= no distingue tildes ni mayúsculas (J5, CA-01.2).
 - MovimientoTests: un movimiento cambia las cantidades del recurso (J5, HU-02, HU-14).
+- CambioUbicacionTests: al cambiar la ubicación queda en el historial con su motivo (HU-11).
 """
 from django.contrib.auth.models import User
 from rest_framework import status
@@ -283,3 +284,37 @@ class MovimientoTests(APITestCase):
         self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(self.cantidades(self.guantes)['disponible'], 10)
         self.assertEqual(Movimiento.objects.count(), 0)
+
+
+class CambioUbicacionTests(APITestCase):
+    """PATCH /api/recursos/{id}/ con otra sala: queda un "cambio_ubicacion" en el historial (CA-11.3)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.encargado = crear_usuario('encargado@prueba.cl', Perfil.ENCARGADO)
+        torre = Torre.objects.create(letra='B')
+        cls.sala_vieja = Sala.objects.create(torre=torre, numero='307')
+        cls.sala_nueva = Sala.objects.create(torre=torre, numero='308')
+        categoria = Categoria.objects.create(nombre='Equipo', descripcion='Equipos')
+        cls.recurso = Recurso.objects.create(nombre='Osciloscopio', categoria=categoria, sala=cls.sala_vieja,
+                                             bodega='Bodega 1', mueble='Mueble 1')
+
+    def test_cambio_de_ubicacion_queda_con_su_motivo(self):
+        self.client.force_authenticate(self.encargado)
+
+        respuesta = self.client.patch(f'/api/recursos/{self.recurso.id}/',
+                                      {'sala': self.sala_nueva.id, 'motivo': 'Se trasladó al B308'})
+
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        movimiento = Movimiento.objects.get(tipo=Movimiento.CAMBIO_UBICACION)
+        self.assertEqual(movimiento.valor_anterior, 'B307-B1-M1')
+        self.assertEqual(movimiento.valor_nuevo, 'B308-B1-M1')
+        self.assertEqual(movimiento.motivo, 'Se trasladó al B308')
+        self.assertEqual(movimiento.usuario, self.encargado)
+
+    def test_sin_cambiar_la_sala_no_queda_registro(self):
+        self.client.force_authenticate(self.encargado)
+
+        self.client.patch(f'/api/recursos/{self.recurso.id}/', {'nombre': 'Osciloscopio digital'})
+
+        self.assertFalse(Movimiento.objects.filter(tipo=Movimiento.CAMBIO_UBICACION).exists())

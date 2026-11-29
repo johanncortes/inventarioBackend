@@ -181,7 +181,7 @@ Cada uno tiene además `/{id}/` para ver (GET), editar (PUT/PATCH) y eliminar (D
 | `entrada` | `recurso`, `subtipo` (`adquisicion`, `prestamo`, `reposicion`), `fecha_movimiento` + (`numero_unidad_nueva` o `cantidad`) | Agrega unidades en "disponible" |
 | `salida` | `recurso`, `subtipo` (`dano_reparable` → mantención, `dano_irreparable` → dado de baja), `motivo` + (`unidad` o `estado_anterior` y `cantidad`) | Saca unidades por daño |
 
-Al cambiar la sala, la bodega o el mueble de un recurso (`PATCH /api/recursos/{id}/`), el **cambio de ubicación queda solo en el historial** (CA-11.3).
+Al cambiar la sala, la bodega o el mueble de un recurso (`PATCH /api/recursos/{id}/`), el **cambio de ubicación queda solo en el historial** (CA-11.3). Se puede mandar además un `"motivo"` (opcional), que queda escrito en ese registro.
 
 Reglas que valida la API:
 - La fecha de adquisición no puede ser futura (CA-13.1).
