@@ -153,6 +153,7 @@ Reglas: el correo no se repite (CA-15.2); un usuario desactivado no puede inicia
 | GET, POST | `/api/torres/` | Torres (una letra: B, C…) |
 | GET, POST | `/api/salas/` | Salas; el código (`B307`) se arma solo. Filtro `?torre=` |
 | GET, POST | `/api/recursos/` | Inventario (HU-01, HU-11, HU-12, HU-13) |
+| POST | `/api/recursos/importar/` | Carga masiva desde el Excel, por tandas (HU-16). Solo encargado |
 | GET, POST | `/api/unidades/` | Unidades con número de serie. Filtros `?recurso=` y `?estado=` |
 | GET, POST | `/api/movimientos/` | Historial (HU-06) y registro de cambios de estado, entradas y salidas (HU-02, HU-14) |
 
@@ -190,7 +191,40 @@ Reglas que valida la API:
 - Las cantidades y el estado de las unidades **solo cambian con un movimiento**, para que todo quede en el historial.
 - No se puede eliminar una categoría, sala o torre que todavía tiene recursos o salas (responde 400 con el motivo).
 
-**Carga desde Excel:** el front lee el Excel y hace un `POST /api/recursos/` por cada fila.
+**Carga masiva desde Excel** (`POST /api/recursos/importar/`, solo encargado, HU-16):
+
+El front lee y revisa la planilla, crea las categorías, torres y salas que falten y después manda los recursos **por tandas de 9** (máximo 50 por petición). Cada recurso lleva los mismos campos de `POST /api/recursos/` (con los **id** de `categoria` y `sala`), más:
+
+| Campo extra | Obligatorio | Qué es |
+|---|---|---|
+| `unidades` | No | Lista de n° de serie (equipos e instrumentos). Cada una se crea en estado *disponible*. No se pueden repetir dentro del recurso (sin importar mayúsculas) |
+| `fila` | No | N° de fila del Excel. Si viene, los errores se informan con ese número |
+
+Los recursos sin n° de serie (insumos, reactivos…) usan `cantidad_disponible` en vez de `unidades`.
+
+```json
+{
+  "recursos": [
+    {"fila": 5, "nombre": "Balanza digital", "categoria": 7, "sala": 1, "bodega": "Sala", "mueble": "Sin mueble",
+     "marca": "Ohaus", "unidades": ["BAL-01", "BAL-02"]},
+    {"fila": 6, "nombre": "Juego de pesas", "categoria": 7, "sala": 1, "bodega": "Sala", "mueble": "Sin mueble",
+     "cantidad_disponible": 4}
+  ]
+}
+```
+
+Respuestas:
+
+- **201** → `{"recursos_creados": 2, "unidades_creadas": 2}`
+- **400** → la tanda **no se guarda entera** (ni las filas buenas), dentro de `transaction.atomic()`:
+  ```json
+  {"detail": "No se guardó ningún recurso. Corrige las filas con errores y vuelve a enviar la tanda.",
+   "errores": [{"fila": 9, "errores": {"nombre": ["Este campo no puede estar en blanco."],
+                                       "unidades": ["El número \"x-1\" está repetido en este recurso."]}}]}
+  ```
+- **403** → docente, departamento o sin sesión.
+
+La lógica está en [inventario/importacion.py](inventario/importacion.py) y los tests en [inventario/tests.py](inventario/tests.py) (`python manage.py test inventario.tests.ImportarRecursosTests`).
 
 <!-- ===== Reservas (Martín) ===== -->
 ### 5.3 Reservas (Martín)
@@ -270,7 +304,8 @@ Endpoints para la gestión y auditoría de incidencias (HU-04, HU-10) y panel di
 ├── usuarios/                 # Perfil (rol), permisos por rol, CRUD de usuarios, /yo/
 ├── inventario/               # categorías, torres, salas, recursos, unidades e historial
 │   ├── ubicacion.py          #   arma el código de ubicación "B307-B1-M2"
-│   └── movimientos.py        #   reglas de cambio de estado, entradas y salidas
+│   ├── movimientos.py        #   reglas de cambio de estado, entradas y salidas
+│   └── importacion.py        #   carga masiva del Excel (/api/recursos/importar/)
 ├── reservas/                 # Martín
 └── incidencias/              # Diego
 ```
