@@ -6,13 +6,15 @@ Django REST Framework. Es un archivo compartido: cada integrante agrega lo suyo
 dentro de sus marcadores (# ===== Área (Nombre) ===== ... # ===== Fin ... =====).
 
 EVA3: los datos que cambian entre el computador de cada uno y el servidor
-(clave secreta, DEBUG, hosts permitidos) se leen de variables de entorno.
+(clave secreta, DEBUG, hosts permitidos, base de datos) se leen de variables de entorno.
 En local no hay que configurar nada: se usan los valores por defecto.
 En Render se definen en el panel (ver .env.example).
 """
 
 import os
 from pathlib import Path
+
+import dj_database_url  # convierte DATABASE_URL en la configuración de la base
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -107,22 +109,20 @@ WSGI_APPLICATION = 'sgil.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/4.2/ref/settings/#databases
 
-# Base de datos MySQL. Cada integrante la crea en su computador con bd/crear_bd.sql.
-# El ENGINE es el de MySQL, pero por debajo se conecta con PyMySQL
-# (ver sgil/__init__.py), así no hay que compilar nada en Windows ni en macOS.
+# Base de datos PostgreSQL (EVA3), en local y en producción.
+# dj_database_url.config() lee la variable DATABASE_URL y la convierte en el
+# diccionario que espera Django (ENGINE, NAME, USER, PASSWORD, HOST, PORT).
+# Así Render entrega una sola URL con todo y no hay que separar los datos a mano.
+# Si DATABASE_URL no existe, se usa la base local de cada uno (bd/crear_bd.sql):
+#   postgres://usuario:clave@servidor:puerto/base
+# conn_max_age=600 reutiliza la conexión hasta 10 minutos en vez de abrir una
+# nueva en cada petición (el servidor gratuito es lento para conectarse).
+# El driver es psycopg (trae binarios para Windows y macOS: no se compila nada).
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.mysql',
-        'NAME': 'sgil_db',
-        'USER': 'sgil',
-        'PASSWORD': 'sgil123',   # solo es la base local de cada uno
-        'HOST': 'localhost',
-        'PORT': '3306',
-        'OPTIONS': {
-            # utf8mb4 = el mismo juego de caracteres de la base (tildes, ñ, etc.)
-            'charset': 'utf8mb4',
-        },
-    }
+    'default': dj_database_url.config(
+        default='postgres://sgil:sgil123@localhost:5432/sgil_db',
+        conn_max_age=600,
+    ),
 }
 
 

@@ -1,6 +1,6 @@
-# SGIL — API REST (EVA2)
+# SGIL — API REST (EVA2 + EVA3)
 
-Backend del **Sistema de Gestión de Inventario de Laboratorios (SGIL)** del Departamento de Ciencias Básicas, hecho con **Django 4.2 + Django REST Framework 3.16 + MySQL**.
+Backend del **Sistema de Gestión de Inventario de Laboratorios (SGIL)** del Departamento de Ciencias Básicas, hecho con **Django 4.2 + Django REST Framework 3.16 + PostgreSQL** (en la EVA2 era MySQL; desde la EVA3 es PostgreSQL en local y en producción).
 
 Es el backend del mismo sistema de la EVA1. En esta etapa **no se conecta el frontend** (eso es la Unidad IV): todo se usa y se demuestra desde la **API navegable de DRF**, en el navegador.
 
@@ -12,34 +12,46 @@ Programación de Aplicaciones — Unidad III · Equipo: Johann Cortés, Martín 
 | Martín | Reservas | `reservas/` |
 | Diego | Incidencias y alertas | `incidencias/` |
 
-El plan completo está en [docs/plan-eva2-backend.md](docs/plan-eva2-backend.md).
+Los planes están en [docs/plan-eva2-backend.md](docs/plan-eva2-backend.md) y [docs/plan-eva3.md](docs/plan-eva3.md).
 
 ---
 
 ## 1. Requisitos
 
 - **Python 3.11 o 3.12**. Django 4.2 no es compatible oficialmente con Python 3.13: si tienes la 3.13, instala también la 3.11 desde python.org.
-- **MySQL Community Server 8** + **MySQL Workbench**. En Windows, instálalos con el *MySQL Installer*; anota la contraseña de `root` y deja el servicio **MySQL80** con inicio automático.
+- **PostgreSQL 16 o superior**:
+  - **macOS:** [Postgres.app](https://postgresapp.com/). Ábrelo, presiona *Initialize* y agrega sus comandos a la terminal (una sola vez):
+    `sudo mkdir -p /etc/paths.d && echo /Applications/Postgres.app/Contents/Versions/latest/bin | sudo tee /etc/paths.d/postgresapp`
+  - **Windows:** el instalador oficial de [postgresql.org](https://www.postgresql.org/download/windows/) (trae **pgAdmin** y **SQL Shell (psql)**). Anota la contraseña del usuario `postgres` y deja el puerto `5432`.
 - Git / GitHub Desktop.
 
-Funciona igual en **Windows y macOS**: el driver de MySQL es PyMySQL (no hay que compilar nada).
+Funciona igual en **Windows y macOS**: el driver es `psycopg[binary]`, que ya viene compilado (no hay que instalar nada más).
 
 ## 2. Instalación
 
 ### 2.1 Crear la base de datos (una sola vez, y cada vez que quieras dejarla limpia)
 
-1. Abre MySQL Workbench y conéctate como `root`.
-   - En la versión nueva de Workbench, si no aparece ninguna conexión, créala con el **+** junto a *Database Connections*: Host `127.0.0.1`, Port `3306`, User `root`.
-2. Abre [bd/crear_bd.sql](bd/crear_bd.sql) (o copia su contenido en el editor) y ejecútalo con el **rayo ⚡**.
-3. Crea la base `sgil_db` y el usuario `sgil` / `sgil123` que usa Django.
+El script [bd/crear_bd.sql](bd/crear_bd.sql) crea la base `sgil_db` y el usuario `sgil` / `sgil123` que usa Django. Se ejecuta con **psql** (no con el Query Tool de pgAdmin, porque ahí `DROP DATABASE` falla si va junto a otras instrucciones).
+
+**macOS** (terminal, dentro de la carpeta del repo):
+
+```bash
+psql -U postgres -f bd/crear_bd.sql
+```
+
+Si dice `role "postgres" does not exist`, usa `psql -d postgres -f bd/crear_bd.sql` (Postgres.app crea un superusuario con tu nombre de usuario).
+
+**Windows:** abre **SQL Shell (psql)** desde el menú Inicio, presiona Enter en todo hasta la contraseña de `postgres` y escribe (con `/`, no `\`):
+
+```
+\i 'C:/ruta/al/repo/bd/crear_bd.sql'
+```
 
 > ⚠️ El script **borra** la base `sgil_db` si ya existía. Úsalo también para dejarla limpia antes de la demo.
 
-Alternativa por terminal (Windows):
+Para ver las tablas puedes usar **pgAdmin** (Windows) o **Postico** / pgAdmin (macOS): servidor `localhost`, puerto `5432`, usuario `sgil`, contraseña `sgil123`, base `sgil_db`.
 
-```powershell
-& "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" -u root -p -e "source bd/crear_bd.sql"
-```
+**Variables de entorno:** en local no hay que configurar nada, `settings.py` trae valores por defecto. En producción (Render) se definen las de [.env.example](.env.example): `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS` y `DATABASE_URL`.
 
 ### 2.2 Levantar el proyecto
 
@@ -49,7 +61,7 @@ Alternativa por terminal (Windows):
 py -3.11 -m venv venv                 # crea el entorno virtual con Python 3.11
 venv\Scripts\activate                 # debe aparecer (venv) al inicio de la línea
 pip install -r requirements.txt
-python manage.py migrate              # crea las tablas en MySQL
+python manage.py migrate              # crea las tablas en PostgreSQL
 python manage.py loaddata usuarios inventario reservas incidencias
 python manage.py createsuperuser      # opcional, solo para entrar a /admin/
 python manage.py runserver
@@ -71,9 +83,10 @@ Después abre **http://127.0.0.1:8000/api/** e inicia sesión con **Log in** (ar
 |---|---|
 | `venv\Scripts\activate` da error de "ejecución de scripts deshabilitada" | Una sola vez: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` y volver a activar |
 | `python` abre la Microsoft Store | Usar `py` en vez de `python`, o desactivar los "alias de ejecución de aplicaciones" de Python en Configuración de Windows |
-| `Can't connect to MySQL server on 'localhost'` | El servicio no está corriendo: `services.msc` → **MySQL80** → Iniciar |
-| `Access denied for user 'sgil'@'localhost'` | Falta ejecutar `bd/crear_bd.sql` |
-| `cryptography is required for sha256_password or caching_sha2_password` | Falta `cryptography` en el venv: `pip install -r requirements.txt` con el venv activado |
+| `connection refused` / `Is the server running on host "localhost"` | PostgreSQL no está corriendo. Windows: `services.msc` → **postgresql-x64-16** → Iniciar. macOS: abrir Postgres.app y presionar *Start* |
+| `password authentication failed for user "sgil"` o `database "sgil_db" does not exist` | Falta ejecutar `bd/crear_bd.sql` |
+| `No module named 'psycopg'` o `'dj_database_url'` | `pip install -r requirements.txt` con el venv activado |
+| `psql` no se reconoce como comando | macOS: falta el paso de `/etc/paths.d` de la sección 1. Windows: usa **SQL Shell (psql)** del menú Inicio |
 | VS Code no reconoce Django (subrayado amarillo) | `Ctrl+Shift+P` → *Python: Select Interpreter* → el de `venv` |
 | `loaddata` da error de clave duplicada | La base ya tenía datos: ejecuta de nuevo `bd/crear_bd.sql` → `migrate` → `loaddata` |
 
@@ -249,8 +262,10 @@ Endpoints para la gestión y auditoría de incidencias (HU-04, HU-10) y panel di
 ```
 ├── manage.py
 ├── requirements.txt
-├── bd/crear_bd.sql           # crea la base y el usuario de MySQL
-├── docs/plan-eva2-backend.md # plan del equipo
+├── .env.example              # variables de entorno para producción (Render)
+├── bd/crear_bd.sql           # crea la base y el usuario de PostgreSQL
+├── docs/plan-eva2-backend.md # plan del equipo (EVA2)
+├── docs/plan-eva3.md         # plan del equipo (EVA3)
 ├── sgil/                     # configuración: settings.py, urls.py, raiz.py (página /api/)
 ├── usuarios/                 # Perfil (rol), permisos por rol, CRUD de usuarios, /yo/
 ├── inventario/               # categorías, torres, salas, recursos, unidades e historial
