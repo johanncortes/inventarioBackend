@@ -51,7 +51,7 @@ Si dice `role "postgres" does not exist`, usa `psql -d postgres -f bd/crear_bd.s
 
 Para ver las tablas puedes usar **pgAdmin** (Windows) o **Postico** / pgAdmin (macOS): servidor `localhost`, puerto `5432`, usuario `sgil`, contraseña `sgil123`, base `sgil_db`.
 
-**Variables de entorno:** en local no hay que configurar nada, `settings.py` trae valores por defecto. En producción (Render) se definen las de [.env.example](.env.example): `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS` y `DATABASE_URL`.
+**Variables de entorno:** en local no hay que configurar nada, `settings.py` trae valores por defecto. En producción (Render) se definen las de [.env.example](.env.example): `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, `DATABASE_URL` y `CORS_ALLOWED_ORIGINS` (la URL del front en Vercel; en local se permite `http://localhost:5173`, el de Vite).
 
 ### 2.2 Levantar el proyecto
 

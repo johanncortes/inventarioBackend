@@ -43,6 +43,17 @@ ALLOWED_HOSTS = []
 for host in os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(','):
     if host.strip():
         ALLOWED_HOSTS.append(host.strip())
+
+# CORS: el navegador bloquea un fetch del front (http://localhost:5173 o Vercel)
+# hacia el back (otro dominio) salvo que el back diga que ese origen está permitido.
+# Aquí va la lista de orígenes del front, separados por coma (con https:// y sin "/" final).
+# Ejemplo en Render: CORS_ALLOWED_ORIGINS=https://sgil.vercel.app
+# Por defecto, el servidor de desarrollo de Vite (npm run dev).
+# No se usa CORS_ALLOW_ALL_ORIGINS = True: dejaría que cualquier página usara la API.
+CORS_ALLOWED_ORIGINS = []
+for origen in os.environ.get('CORS_ALLOWED_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173').split(','):
+    if origen.strip():
+        CORS_ALLOWED_ORIGINS.append(origen.strip())
 # ===== Fin Variables de entorno (Johann) =====
 
 
@@ -60,6 +71,7 @@ INSTALLED_APPS = [
     'rest_framework',             # Django REST Framework: serializers, vistas y API navegable
     'rest_framework.authtoken',   # crea la tabla de tokens para /api/token/ (Unidad IV)
     'django_filters',             # filtros con formulario en la API navegable
+    'corsheaders',                # CORS: deja que el front (otro dominio) llame a la API (EVA3)
 
     # ===== Usuarios e inventario (Johann) =====
     'usuarios',
@@ -78,6 +90,10 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    # CorsMiddleware va ANTES de CommonMiddleware: tiene que agregar los encabezados
+    # CORS incluso a las respuestas que CommonMiddleware corta antes (por ejemplo,
+    # la redirección que agrega el "/" final), o el navegador las bloquea.
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
