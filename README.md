@@ -332,6 +332,8 @@ python manage.py test                        # todos los tests en verde
 
 Para probar en una base limpia: `bd/crear_bd.sql` → `migrate` → `loaddata`.
 
+La lista de todos los tests, con el comando para correr cada uno solo, está en [docs/pruebas.md](docs/pruebas.md).
+
 ---
 
 ## 8. Despliegue en Render
