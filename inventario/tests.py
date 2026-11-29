@@ -8,6 +8,9 @@ Cómo correrlos:
     python manage.py test inventario.tests.ImportarRecursosTests   # solo una clase
 
 - ImportarRecursosTests: POST /api/recursos/importar/ (J4, HU-16).
+- CrearRecursoTests: solo el encargado crea recursos (J5, RNF-05).
+- BusquedaSinTildesTests: ?search= no distingue tildes ni mayúsculas (J5, CA-01.2).
+- MovimientoTests: un movimiento cambia las cantidades del recurso (J5, HU-02, HU-14).
 """
 from django.contrib.auth.models import User
 from rest_framework import status
@@ -15,7 +18,7 @@ from rest_framework.test import APITestCase
 
 from usuarios.models import Perfil
 
-from .models import Categoria, Recurso, Sala, Torre, Unidad
+from .models import Categoria, Movimiento, Recurso, Sala, Torre, Unidad
 
 
 def crear_usuario(correo, rol):
@@ -113,3 +116,165 @@ class ImportarRecursosTests(APITestCase):
         self.assertEqual(self.client.post(self.URL, {}, format='json').status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(self.client.post(self.URL, {'recursos': []}, format='json').status_code,
                          status.HTTP_400_BAD_REQUEST)
+
+
+class CrearRecursoTests(APITestCase):
+    """POST /api/recursos/: todos leen, solo el encargado crea (EsEncargadoOSoloLectura)."""
+
+    URL = '/api/recursos/'
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.encargado = crear_usuario('encargado@prueba.cl', Perfil.ENCARGADO)
+        cls.docente = crear_usuario('docente@prueba.cl', Perfil.DOCENTE)
+        cls.categoria = Categoria.objects.create(nombre='Instrumento', descripcion='Instrumentos de medición')
+        torre = Torre.objects.create(letra='B')
+        cls.sala = Sala.objects.create(torre=torre, numero='307')
+
+    def recurso_nuevo(self):
+        return {'nombre': 'Osciloscopio', 'categoria': self.categoria.id, 'sala': self.sala.id,
+                'bodega': 'Bodega 1', 'mueble': 'Mueble 2'}
+
+    def test_encargado_crea_recurso_201(self):
+        """Se crea el recurso y save() arma solo el código de ubicación."""
+        self.client.force_authenticate(self.encargado)
+
+        respuesta = self.client.post(self.URL, self.recurso_nuevo())
+
+        self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(respuesta.data['codigo_ubicacion'], 'B307-B1-M2')
+        self.assertEqual(Recurso.objects.count(), 1)
+
+    def test_docente_no_crea_recurso_403(self):
+        """El docente puede ver el inventario, pero no crear: 403 y no se guarda nada."""
+        self.client.force_authenticate(self.docente)
+
+        respuesta = self.client.post(self.URL, self.recurso_nuevo())
+
+        self.assertEqual(respuesta.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(Recurso.objects.count(), 0)
+        # Leer sí puede.
+        self.assertEqual(self.client.get(self.URL).status_code, status.HTTP_200_OK)
+
+
+class BusquedaSinTildesTests(APITestCase):
+    """GET /api/recursos/?search=: encuentra el recurso con o sin tildes y mayúsculas.
+
+    Lo hacen juntos el lookup __unaccent (PostgreSQL) y BuscadorSinTildes (sgil/busqueda.py).
+    """
+
+    URL = '/api/recursos/'
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.docente = crear_usuario('docente@prueba.cl', Perfil.DOCENTE)
+        categoria = Categoria.objects.create(nombre='Instrumento', descripcion='Instrumentos de medición',
+                                             usa_numero_serie=True)
+        sala = Sala.objects.create(torre=Torre.objects.create(letra='B'), numero='307')
+        multimetro = Recurso.objects.create(nombre='Multímetro Fluke 87V', categoria=categoria, sala=sala,
+                                            bodega='Bodega 1', mueble='Mueble 2')
+        Unidad.objects.create(recurso=multimetro, numero='FLK-0001')
+        Recurso.objects.create(nombre='Balanza analítica', categoria=categoria, sala=sala,
+                               bodega='Sala', mueble='Sin mueble')
+
+    def buscar(self, texto):
+        """Devuelve los nombres de los recursos que encuentra ?search=texto."""
+        self.client.force_authenticate(self.docente)
+        respuesta = self.client.get(self.URL, {'search': texto})
+        nombres = []
+        for recurso in respuesta.data['results']:
+            nombres.append(recurso['nombre'])
+        return nombres
+
+    def test_sin_tilde_encuentra_el_nombre_con_tilde(self):
+        self.assertEqual(self.buscar('multimetro'), ['Multímetro Fluke 87V'])
+        self.assertEqual(self.buscar('analitica'), ['Balanza analítica'])
+
+    def test_con_tilde_y_mayusculas_tambien_encuentra(self):
+        self.assertEqual(self.buscar('MULTÍMETRO'), ['Multímetro Fluke 87V'])
+
+    def test_busca_por_numero_de_serie_de_una_unidad(self):
+        self.assertEqual(self.buscar('flk-0001'), ['Multímetro Fluke 87V'])
+
+    def test_texto_que_no_existe_no_encuentra_nada(self):
+        self.assertEqual(self.buscar('microscopio'), [])
+
+
+class MovimientoTests(APITestCase):
+    """POST /api/movimientos/: al registrar un movimiento cambian las cantidades del recurso.
+
+    Las reglas están en inventario/movimientos.py. Las cantidades del recurso se leen
+    con GET /api/recursos/{id}/ (campo "cantidades"), igual que lo hace el front.
+    """
+
+    URL = '/api/movimientos/'
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.encargado = crear_usuario('encargado@prueba.cl', Perfil.ENCARGADO)
+        sala = Sala.objects.create(torre=Torre.objects.create(letra='B'), numero='307')
+        # Insumo: se maneja por cantidades (sin n° de serie).
+        insumos = Categoria.objects.create(nombre='Insumo', descripcion='Material que se gasta',
+                                           usa_stock_minimo=True)
+        cls.guantes = Recurso.objects.create(nombre='Guantes de nitrilo', categoria=insumos, sala=sala,
+                                             bodega='Bodega 1', mueble='Mueble 1', cantidad_disponible=10)
+        # Instrumento: se maneja por unidades con n° de serie.
+        instrumentos = Categoria.objects.create(nombre='Instrumento', descripcion='Instrumentos de medición',
+                                                usa_numero_serie=True)
+        cls.multimetro = Recurso.objects.create(nombre='Multímetro', categoria=instrumentos, sala=sala,
+                                                bodega='Bodega 1', mueble='Mueble 2')
+        cls.unidad = Unidad.objects.create(recurso=cls.multimetro, numero='FLK-0001')
+
+    def setUp(self):
+        self.client.force_authenticate(self.encargado)
+
+    def cantidades(self, recurso):
+        """Cantidades por estado del recurso, leídas desde la API."""
+        return self.client.get(f'/api/recursos/{recurso.id}/').data['cantidades']
+
+    def test_cambio_de_estado_pasa_cantidad_de_disponible_a_danado(self):
+        """3 guantes pasan de Disponible a Dañado: quedan 7 disponibles y 3 dañados (el total no cambia)."""
+        respuesta = self.client.post(self.URL, {
+            'tipo': 'cambio_estado', 'recurso': self.guantes.id, 'estado_anterior': 'disponible',
+            'estado_nuevo': 'danado', 'cantidad': 3, 'motivo': 'Se rompieron al usarlos',
+        })
+
+        self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
+        cantidades = self.cantidades(self.guantes)
+        self.assertEqual(cantidades['disponible'], 7)
+        self.assertEqual(cantidades['danado'], 3)
+        # Quedó en el historial, a nombre del encargado (perform_create).
+        movimiento = Movimiento.objects.get()
+        self.assertEqual(movimiento.usuario, self.encargado)
+
+    def test_entrada_suma_a_disponible(self):
+        respuesta = self.client.post(self.URL, {
+            'tipo': 'entrada', 'recurso': self.guantes.id, 'subtipo': 'reposicion',
+            'cantidad': 5, 'fecha_movimiento': '2026-01-15',
+        })
+
+        self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(self.cantidades(self.guantes)['disponible'], 15)
+
+    def test_cambio_de_estado_de_una_unidad_con_numero_de_serie(self):
+        """La unidad FLK-0001 pasa a Dañado: el multímetro queda con 0 disponibles y 1 dañado."""
+        respuesta = self.client.post(self.URL, {
+            'tipo': 'cambio_estado', 'recurso': self.multimetro.id, 'unidad': self.unidad.id,
+            'estado_nuevo': 'danado', 'motivo': 'Punta rota',
+        })
+
+        self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
+        cantidades = self.cantidades(self.multimetro)
+        self.assertEqual(cantidades['disponible'], 0)
+        self.assertEqual(cantidades['danado'], 1)
+
+    def test_no_se_mueven_mas_unidades_de_las_que_hay_400(self):
+        """Pasar 20 guantes cuando hay 10 responde 400 y las cantidades no cambian."""
+        respuesta = self.client.post(self.URL, {
+            'tipo': 'cambio_estado', 'recurso': self.guantes.id, 'estado_anterior': 'disponible',
+            'estado_nuevo': 'danado', 'cantidad': 20, 'motivo': 'Prueba',
+        })
+
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(self.cantidades(self.guantes)['disponible'], 10)
+        self.assertEqual(Movimiento.objects.count(), 0)
