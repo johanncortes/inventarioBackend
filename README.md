@@ -215,7 +215,7 @@ Los recursos sin n° de serie (insumos, reactivos…) usan `cantidad_disponible`
 
 Respuestas:
 
-- **201** → `{"recursos_creados": 2, "unidades_creadas": 2}`
+- **201** → `{"recursos_creados": 2, "unidades_creadas": 2, "ids": [15, 16]}` (los `id` de los recursos nuevos, en el orden de las filas)
 - **400** → la tanda **no se guarda entera** (ni las filas buenas), dentro de `transaction.atomic()`:
   ```json
   {"detail": "No se guardó ningún recurso. Corrige las filas con errores y vuelve a enviar la tanda.",

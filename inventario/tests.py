@@ -62,7 +62,12 @@ class ImportarRecursosTests(APITestCase):
         respuesta = self.client.post(self.URL, self.tanda_valida(), format='json')
 
         self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(respuesta.data, {'recursos_creados': 2, 'unidades_creadas': 2})
+        self.assertEqual(respuesta.data['recursos_creados'], 2)
+        self.assertEqual(respuesta.data['unidades_creadas'], 2)
+        # Los ids vienen en el orden de las filas: el primero es la balanza.
+        balanza_id = Recurso.objects.get(nombre='Balanza digital').id
+        pesas_id = Recurso.objects.get(nombre='Juego de pesas').id
+        self.assertEqual(respuesta.data['ids'], [balanza_id, pesas_id])
         self.assertEqual(Recurso.objects.count(), 2)
         balanza = Recurso.objects.get(nombre='Balanza digital')
         self.assertEqual(balanza.obtener_cantidad_total(), 2)
