@@ -134,6 +134,83 @@ Clase completa: `python manage.py test inventario.tests.CambioUbicacionTests`
 
 <!-- ===== Fin Usuarios e inventario (Johann) ===== -->
 
+<!-- ===== Reservas (Martín) ===== -->
+
+### 3.3 reservas (Martín) — `reservas/tests.py`
+
+Pendiente (M1, M2).
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_nombre_del_test` | (qué prueba) | (HU, RF o CA) | `python manage.py test reservas.tests.Clase.test_nombre_del_test` |
+
+<!-- ===== Fin Reservas (Martín) ===== -->
+
+<!-- ===== Incidencias y alertas (Diego) ===== -->
+
+### 3.4 incidencias (Diego) — `incidencias/tests.py` — 22 tests
+
+Toda la app: `python manage.py test incidencias`
+
+#### RegistrarIncidenciaTests — POST /api/incidencias/
+
+Clase completa: `python manage.py test incidencias.tests.RegistrarIncidenciaTests`
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_encargado_registra_incidencia_201` | El encargado registra (201) y la respuesta trae el nombre del recurso, la unidad y el docente presente | HU-04, RF-05 | `python manage.py test incidencias.tests.RegistrarIncidenciaTests.test_encargado_registra_incidencia_201` |
+| `test_nace_pendiente_aunque_manden_otro_estado` | Aunque el POST diga "resuelta", la incidencia nace pendiente | HU-10, CA-04.3 | `python manage.py test incidencias.tests.RegistrarIncidenciaTests.test_nace_pendiente_aunque_manden_otro_estado` |
+| `test_guarda_sola_la_fecha_y_quien_la_registra` | `registrada_por` es el usuario conectado aunque se mande otro id, y la fecha se pone sola | HU-10 | `python manage.py test incidencias.tests.RegistrarIncidenciaTests.test_guarda_sola_la_fecha_y_quien_la_registra` |
+| `test_registrar_no_cambia_el_estado_de_la_unidad` | El estado de la unidad se cambia aparte, desde su ficha: registrar no lo cambia | CA-04.3, CA-12.4 | `python manage.py test incidencias.tests.RegistrarIncidenciaTests.test_registrar_no_cambia_el_estado_de_la_unidad` |
+| `test_docente_no_registra_incidencia_403` | El docente recibe 403 y no se guarda nada | RNF-03 | `python manage.py test incidencias.tests.RegistrarIncidenciaTests.test_docente_no_registra_incidencia_403` |
+| `test_sin_sesion_403` | Sin sesión ni token responde 403 | RNF-03 | `python manage.py test incidencias.tests.RegistrarIncidenciaTests.test_sin_sesion_403` |
+
+#### EstadoIncidenciaTests — PATCH /api/incidencias/{id}/
+
+Clase completa: `python manage.py test incidencias.tests.EstadoIncidenciaTests`
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_docente_no_puede_cambiar_el_estado_403` | El docente recibe 403 al cambiar el estado y al verla; el estado no cambia | RNF-03 | `python manage.py test incidencias.tests.EstadoIncidenciaTests.test_docente_no_puede_cambiar_el_estado_403` |
+| `test_encargado_avanza_de_pendiente_a_en_revision_200` | El encargado avanza el estado al siguiente paso (200) | HU-10 | `python manage.py test incidencias.tests.EstadoIncidenciaTests.test_encargado_avanza_de_pendiente_a_en_revision_200` |
+| `test_no_se_puede_retroceder_el_estado_400` | Una incidencia resuelta no puede volver a pendiente: 400 con el error en "estado" | HU-10 | `python manage.py test incidencias.tests.EstadoIncidenciaTests.test_no_se_puede_retroceder_el_estado_400` |
+
+#### DepartamentoIncidenciasTests — el departamento solo lee
+
+Clase completa: `python manage.py test incidencias.tests.DepartamentoIncidenciasTests`
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_departamento_lista_y_ve_incidencias_200` | Ve la lista (paginada) y el detalle de una incidencia | RNF-03, HU-10 | `python manage.py test incidencias.tests.DepartamentoIncidenciasTests.test_departamento_lista_y_ve_incidencias_200` |
+| `test_departamento_no_registra_incidencia_403` | POST responde 403 y sigue habiendo una sola incidencia | RNF-03 | `python manage.py test incidencias.tests.DepartamentoIncidenciasTests.test_departamento_no_registra_incidencia_403` |
+| `test_departamento_no_cambia_el_estado_403` | PATCH responde 403 y la incidencia sigue pendiente | RNF-03 | `python manage.py test incidencias.tests.DepartamentoIncidenciasTests.test_departamento_no_cambia_el_estado_403` |
+
+#### AlertasTests — GET /api/alertas/ (alertas calculadas)
+
+Clase completa: `python manage.py test incidencias.tests.AlertasTests`
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_insumo_bajo_el_stock_minimo_aparece` | Los guantes (3 de mínimo 5) aparecen en reposición con sus cantidades | HU-09, RF-04 | `python manage.py test incidencias.tests.AlertasTests.test_insumo_bajo_el_stock_minimo_aparece` |
+| `test_insumo_sobre_el_stock_minimo_no_aparece` | El alcohol (20 de mínimo 5) no aparece ni en reposición ni en la lista completa | HU-09 | `python manage.py test incidencias.tests.AlertasTests.test_insumo_sobre_el_stock_minimo_no_aparece` |
+| `test_recurso_sin_stock_minimo_no_genera_reposicion` | El mesón tiene 0 disponibles, pero sin stock mínimo no genera alerta | HU-09 | `python manage.py test incidencias.tests.AlertasTests.test_recurso_sin_stock_minimo_no_genera_reposicion` |
+| `test_unidad_danada_y_en_mantencion_generan_su_alerta` | La unidad dañada da una alerta de reparación y la que está en mantención, una de mantención | HU-09, CA-05.2 | `python manage.py test incidencias.tests.AlertasTests.test_unidad_danada_y_en_mantencion_generan_su_alerta` |
+| `test_sin_filtro_cuenta_todas_las_alertas` | Sin `?tipo=` salen las 3 alertas, una por recurso y tipo (el número del contador del menú) | CA-05.1, CA-09.4 | `python manage.py test incidencias.tests.AlertasTests.test_sin_filtro_cuenta_todas_las_alertas` |
+| `test_alerta_de_reposicion_desaparece_al_reponer` | Si los guantes vuelven a tener 10 disponibles, la alerta desaparece sola | CA-05.3 | `python manage.py test incidencias.tests.AlertasTests.test_alerta_de_reposicion_desaparece_al_reponer` |
+| `test_tipo_inexistente_400` | Un tipo mal escrito (`?tipo=reposision`) responde 400 con el error en "tipo" | CA-05.2 | `python manage.py test incidencias.tests.AlertasTests.test_tipo_inexistente_400` |
+
+#### PermisosAlertasTests — /api/alertas/ por rol
+
+Clase completa: `python manage.py test incidencias.tests.PermisosAlertasTests`
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_departamento_ve_las_alertas_200` | El departamento ve el panel de alertas (200, paginado) | RF-04 | `python manage.py test incidencias.tests.PermisosAlertasTests.test_departamento_ve_las_alertas_200` |
+| `test_docente_no_ve_las_alertas_403` | El docente recibe 403 | CA-05.4, RNF-03 | `python manage.py test incidencias.tests.PermisosAlertasTests.test_docente_no_ve_las_alertas_403` |
+| `test_sin_sesion_403` | Sin sesión ni token responde 403 | RNF-03 | `python manage.py test incidencias.tests.PermisosAlertasTests.test_sin_sesion_403` |
+
+<!-- ===== Fin Incidencias y alertas (Diego) ===== -->
+
 ## 4. Cómo agregar un test
 
 1. Escribe el test en el `tests.py` de tu app, con un docstring que diga qué prueba y qué HU, RF o CA cubre.
