@@ -94,7 +94,9 @@ def importar_recursos(filas):
     """Crea los recursos de una tanda con sus unidades. Devuelve (resultado, errores).
 
     - Si hay errores, no se guarda nada y resultado es None.
-    - Si no, resultado = {"recursos_creados": n, "unidades_creadas": m}.
+    - Si no, resultado = {"recursos_creados": n, "unidades_creadas": m, "ids": [...]}.
+      "ids" son los id de los recursos nuevos, en el mismo orden de las filas: el front
+      los usa para pedir cada recurso recién creado (GET /api/recursos/{id}/).
     """
     if not isinstance(filas, list) or len(filas) == 0:
         return None, [{'fila': None, 'errores': {'recursos': 'Envía una lista con al menos un recurso.'}}]
@@ -109,12 +111,14 @@ def importar_recursos(filas):
     # transaction.atomic(): si algo falla a la mitad (por ejemplo, se cae la conexión),
     # PostgreSQL deshace todo lo de este bloque y la tanda no queda guardada a medias.
     unidades_creadas = 0
+    ids = []
     with transaction.atomic():
         for serializer, numeros in validas:
             recurso = serializer.save()
+            ids.append(recurso.id)
             for numero in numeros:
                 # Las unidades importadas entran disponibles (estado por defecto del modelo).
                 Unidad.objects.create(recurso=recurso, numero=numero)
                 unidades_creadas = unidades_creadas + 1
 
-    return {'recursos_creados': len(validas), 'unidades_creadas': unidades_creadas}, []
+    return {'recursos_creados': len(validas), 'unidades_creadas': unidades_creadas, 'ids': ids}, []
