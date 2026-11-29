@@ -54,6 +54,26 @@ CORS_ALLOWED_ORIGINS = []
 for origen in os.environ.get('CORS_ALLOWED_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173').split(','):
     if origen.strip():
         CORS_ALLOWED_ORIGINS.append(origen.strip())
+
+# Orígenes https desde los que se acepta un formulario con token CSRF (con https://).
+# Hace falta para el botón "Log in" de la API navegable y el /admin/ en Render:
+# en https, Django revisa que el formulario venga de un origen de esta lista.
+# Ejemplo en Render: CSRF_TRUSTED_ORIGINS=https://sgil-api.onrender.com
+# (El front no lo necesita: usa token, no sesión ni formularios de Django).
+CSRF_TRUSTED_ORIGINS = []
+for origen in os.environ.get('CSRF_TRUSTED_ORIGINS', '').split(','):
+    if origen.strip():
+        CSRF_TRUSTED_ORIGINS.append(origen.strip())
+
+# Solo en producción (DEBUG=False), donde todo va por https.
+if not DEBUG:
+    # Render recibe la petición en https y se la pasa a gunicorn en http, avisando con el
+    # encabezado X-Forwarded-Proto: https. Así Django sabe que la conexión original era segura
+    # (si no, la revisión de CSRF fallaría y los enlaces de la API navegable saldrían con http://).
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    # Las cookies de sesión y de CSRF solo viajan por https (nadie las puede leer en el camino).
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 # ===== Fin Variables de entorno (Johann) =====
 
 
