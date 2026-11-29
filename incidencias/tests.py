@@ -15,7 +15,10 @@ Cómo correrlos:
 - DepartamentoIncidenciasTests: el departamento ve las incidencias, pero no las registra
   ni les cambia el estado (PermisoIncidencias, RNF-03).
 - AlertasTests: GET /api/alertas/ — un insumo bajo su stock mínimo aparece en reposición
-  y uno sobre el mínimo no (HU-09, RF-04, CA-05.2).
+  y uno sobre el mínimo no; reparación, mantención, contador, la alerta que desaparece al
+  reponer y un tipo que no existe → 400 (HU-09, RF-04, CA-05.1, CA-05.2, CA-05.3).
+- PermisosAlertasTests: el departamento ve las alertas; el docente y quien no tiene sesión
+  reciben 403 (CA-05.4, RNF-03).
 """
 from django.contrib.auth.models import User
 from rest_framework import status
@@ -367,3 +370,49 @@ class AlertasTests(APITestCase):
 
         self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
         self.assertEqual(respuesta.data['count'], 0)
+
+    def test_tipo_inexistente_400(self):
+        """Un tipo mal escrito responde 400 con el error en "tipo", no una lista vacía."""
+        respuesta = self.client.get(self.URL, {'tipo': 'reposision'})
+
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('tipo', respuesta.data)
+
+
+class PermisosAlertasTests(APITestCase):
+    """GET /api/alertas/ por rol (EsEncargadoODepartamento, usuarios/permisos.py).
+
+    No hace falta inventario: aquí solo importa el código de respuesta.
+    """
+
+    URL = '/api/alertas/'
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.docente = crear_usuario('docente@prueba.cl', Perfil.DOCENTE)
+        cls.departamento = crear_usuario('departamento@prueba.cl', Perfil.DEPARTAMENTO)
+
+    def test_departamento_ve_las_alertas_200(self):
+        """El departamento puede ver el panel de alertas (RF-04)."""
+        self.client.force_authenticate(self.departamento)
+
+        respuesta = self.client.get(self.URL)
+
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        # Respuesta paginada: trae el total y la lista de la página.
+        self.assertIn('count', respuesta.data)
+        self.assertIn('results', respuesta.data)
+
+    def test_docente_no_ve_las_alertas_403(self):
+        """El docente no ve el panel de alertas (CA-05.4)."""
+        self.client.force_authenticate(self.docente)
+
+        respuesta = self.client.get(self.URL)
+
+        self.assertEqual(respuesta.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_sin_sesion_403(self):
+        """Sin sesión ni token responde 403 (la primera autenticación de settings.py es la de sesión)."""
+        respuesta = self.client.get(self.URL)
+
+        self.assertEqual(respuesta.status_code, status.HTTP_403_FORBIDDEN)
