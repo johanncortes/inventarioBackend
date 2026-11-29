@@ -1,5 +1,6 @@
 """
-Tests de la app incidencias (EVA3 D1): registrar incidencias, estado inicial y permisos por rol.
+Tests de la app incidencias (EVA3 D1 y D2): incidencias (registro, estado y permisos por rol)
+y alertas calculadas de /api/alertas/.
 
 Cada test corre en una base de prueba vacía (test_sgil_db) que Django crea y
 borra solo; por eso los datos se crean aquí y no se usan los fixtures.
@@ -13,12 +14,23 @@ Cómo correrlos:
   estado y el encargado solo lo hace avanzar, nunca retroceder (HU-10, RNF-03).
 - DepartamentoIncidenciasTests: el departamento ve las incidencias, pero no las registra
   ni les cambia el estado (PermisoIncidencias, RNF-03).
+- AlertasTests: GET /api/alertas/ — un insumo bajo su stock mínimo aparece en reposición
+  y uno sobre el mínimo no (HU-09, RF-04, CA-05.2).
 """
 from django.contrib.auth.models import User
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from inventario.models import DISPONIBLE, Categoria, Recurso, Sala, Torre, Unidad
+from inventario.models import (
+    DANADO,
+    DISPONIBLE,
+    EN_MANTENCION,
+    Categoria,
+    Recurso,
+    Sala,
+    Torre,
+    Unidad,
+)
 from usuarios.models import Perfil
 
 from .models import Incidencia
@@ -242,3 +254,81 @@ class DepartamentoIncidenciasTests(APITestCase):
         self.assertEqual(respuesta.status_code, status.HTTP_403_FORBIDDEN)
         self.incidencia.refresh_from_db()
         self.assertEqual(self.incidencia.estado, Incidencia.PENDIENTE)
+
+
+def nombres(respuesta):
+    """Lista con el nombre del recurso de cada alerta de la página (campo "results")."""
+    lista = []
+    for alerta in respuesta.data['results']:
+        lista.append(alerta['recurso_nombre'])
+    return lista
+
+
+class AlertasTests(APITestCase):
+    """GET /api/alertas/: alertas calculadas desde el inventario (incidencias/alertas.py).
+
+    Las alertas no se guardan en la base: se calculan en cada petición. Con los datos
+    de abajo salen 3 alertas: reposición de los guantes y reparación y mantención del multímetro.
+    """
+
+    URL = '/api/alertas/'
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.encargado = crear_usuario('encargado@prueba.cl', Perfil.ENCARGADO)
+
+        # Multímetro con 3 unidades: una dañada, una en mantención y una disponible.
+        cls.multimetro, unidad = crear_multimetro_con_unidad()
+        unidad.estado = DANADO
+        unidad.save()
+        Unidad.objects.create(recurso=cls.multimetro, numero='FLK-0002', estado=EN_MANTENCION)
+        Unidad.objects.create(recurso=cls.multimetro, numero='FLK-0003', estado=DISPONIBLE)
+
+        # Se usa la misma sala del multímetro: la letra de la torre no se puede repetir.
+        sala = cls.multimetro.sala
+        insumos = Categoria.objects.create(nombre='Insumo', descripcion='Material que se gasta',
+                                           usa_stock_minimo=True)
+        # Guantes: 3 disponibles y mínimo 5 → bajo el mínimo, necesita reposición.
+        cls.guantes = Recurso.objects.create(nombre='Guantes de nitrilo', categoria=insumos, sala=sala,
+                                             bodega='Bodega 1', mueble='Mueble 1',
+                                             cantidad_disponible=3, stock_minimo=5)
+        # Alcohol: 20 disponibles y mínimo 5 → sobre el mínimo, sin alerta.
+        Recurso.objects.create(nombre='Alcohol gel', categoria=insumos, sala=sala,
+                               bodega='Bodega 1', mueble='Mueble 1',
+                               cantidad_disponible=20, stock_minimo=5)
+        # Mesón: 0 disponibles, pero sin stock mínimo → no se repone, sin alerta.
+        mobiliario = Categoria.objects.create(nombre='Mobiliario', descripcion='Muebles del laboratorio')
+        Recurso.objects.create(nombre='Mesón', categoria=mobiliario, sala=sala,
+                               bodega='Sala', mueble='Sin mueble', cantidad_disponible=0)
+
+    def setUp(self):
+        """Todos los tests de esta clase entran como encargado."""
+        self.client.force_authenticate(self.encargado)
+
+    def test_insumo_bajo_el_stock_minimo_aparece(self):
+        """Los guantes (3 de mínimo 5) aparecen en reposición con sus cantidades (HU-09)."""
+        # El segundo argumento de get() se manda como query string: ?tipo=reposicion
+        respuesta = self.client.get(self.URL, {'tipo': 'reposicion'})
+
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        self.assertEqual(nombres(respuesta), ['Guantes de nitrilo'])
+        alerta = respuesta.data['results'][0]
+        self.assertEqual(alerta['stock_actual'], 3)
+        self.assertEqual(alerta['stock_minimo'], 5)
+        self.assertEqual(alerta['cantidad_afectada'], 2)  # faltan 2 para llegar al mínimo
+
+    def test_insumo_sobre_el_stock_minimo_no_aparece(self):
+        """El alcohol (20 de mínimo 5) no aparece ni en reposición ni en la lista completa."""
+        respuesta_reposicion = self.client.get(self.URL, {'tipo': 'reposicion'})
+        respuesta_todas = self.client.get(self.URL)
+
+        self.assertEqual(respuesta_reposicion.status_code, status.HTTP_200_OK)
+        self.assertNotIn('Alcohol gel', nombres(respuesta_reposicion))
+        self.assertNotIn('Alcohol gel', nombres(respuesta_todas))
+
+    def test_recurso_sin_stock_minimo_no_genera_reposicion(self):
+        """El mesón tiene 0 disponibles, pero sin stock mínimo no se repone: no hay alerta."""
+        respuesta = self.client.get(self.URL)
+
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        self.assertNotIn('Mesón', nombres(respuesta))
