@@ -88,9 +88,10 @@ def validar_entrada(recurso, subtipo, cantidad, fecha_movimiento, numero_unidad_
 
     if usa_unidades(recurso):
         # Cada unidad nueva lleva su número, distinto de los que el recurso ya tiene (CA-12.2).
+        # __iexact: "abc-1" y "ABC-1" cuentan como el mismo número (PostgreSQL distingue mayúsculas).
         if numero_unidad_nueva == '':
             return 'Escribe el número de serie de la unidad que entra.'
-        if recurso.unidades.filter(numero=numero_unidad_nueva).exists():
+        if recurso.unidades.filter(numero__iexact=numero_unidad_nueva).exists():
             return f'El número "{numero_unidad_nueva}" ya está registrado en {recurso.nombre}.'
     else:
         if cantidad is None or cantidad < 1:

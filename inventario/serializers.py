@@ -24,6 +24,22 @@ class CategoriaSerializer(serializers.ModelSerializer):
         model = Categoria
         fields = ['id', 'nombre', 'descripcion', 'usa_stock_minimo', 'usa_numero_serie']
 
+    def validate_nombre(self, valor):
+        """El nombre no se repite aunque cambien las mayúsculas ("Insumo" = "INSUMO").
+
+        unique=True del modelo solo impide nombres exactamente iguales, porque
+        PostgreSQL distingue mayúsculas. __iexact compara sin distinguirlas
+        (con MySQL no hacía falta: su collation ya las ignoraba).
+        """
+        nombre = valor.strip()
+        repetidas = Categoria.objects.filter(nombre__iexact=nombre)
+        # Al editar, la categoría no choca consigo misma.
+        if self.instance is not None:
+            repetidas = repetidas.exclude(pk=self.instance.pk)
+        if repetidas.exists():
+            raise serializers.ValidationError(f'La categoría "{nombre}" ya existe.')
+        return nombre
+
 
 class TorreSerializer(serializers.ModelSerializer):
     """Torre identificada por una letra (B, C...)."""
@@ -116,8 +132,9 @@ class UnidadSerializer(serializers.ModelSerializer):
     def validate(self, datos):
         """Revisa el estado y que el número no se repita dentro del mismo recurso (CA-12.2).
 
-        MySQL compara sin importar mayúsculas (utf8mb4_unicode_ci), así que
-        "abc-1" y "ABC-1" cuentan como repetidos, igual que en el front.
+        __iexact compara sin importar mayúsculas, así que "abc-1" y "ABC-1"
+        cuentan como repetidos, igual que en el front. (PostgreSQL distingue
+        mayúsculas; con MySQL no hacía falta porque su collation las ignoraba).
         """
         # El estado se elige al CREAR la unidad. Después solo cambia con un movimiento,
         # para que cada cambio quede en el historial (HU-06). Si llega el mismo estado
@@ -137,7 +154,7 @@ class UnidadSerializer(serializers.ModelSerializer):
             if numero is None:
                 numero = self.instance.numero
 
-        repetidas = Unidad.objects.filter(recurso=recurso, numero=numero)
+        repetidas = Unidad.objects.filter(recurso=recurso, numero__iexact=numero)
         if self.instance is not None:
             repetidas = repetidas.exclude(pk=self.instance.pk)
         if repetidas.exists():
