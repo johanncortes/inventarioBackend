@@ -115,6 +115,17 @@ class ImportarRecursosTests(APITestCase):
         self.assertEqual(Recurso.objects.count(), 0)
         self.assertEqual(Unidad.objects.count(), 0)
 
+    def test_acepta_nombres_largos_de_la_planilla(self):
+        """Un kit con todo su contenido en el nombre (338 caracteres, como en la planilla real) se guarda."""
+        self.client.force_authenticate(self.encargado)
+        tanda = self.tanda_valida()
+        tanda['recursos'][1]['nombre'] = 'Kit de espectrómetro ' + 'x' * 317
+
+        respuesta = self.client.post(self.URL, tanda, format='json')
+
+        self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(len(Recurso.objects.get(id=respuesta.data['ids'][1]).nombre), 338)
+
     def test_sin_lista_de_recursos_da_400(self):
         """Un cuerpo sin "recursos" (o con la lista vacía) responde 400."""
         self.client.force_authenticate(self.encargado)
