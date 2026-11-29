@@ -66,6 +66,9 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    # Funciones propias de PostgreSQL. La usamos para el lookup __unaccent
+    # (buscar sin importar tildes: "multimetro" encuentra "Multímetro").
+    'django.contrib.postgres',
 
     # Paquetes externos (están en requirements.txt)
     'rest_framework',             # Django REST Framework: serializers, vistas y API navegable
