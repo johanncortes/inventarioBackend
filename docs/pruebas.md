@@ -9,6 +9,19 @@ Los tests usan `APITestCase` de Django REST Framework, que hereda de `TestCase` 
 - Pruebas en el navegador (front): [`Proyecto_C.Basicas_Ucen/docs/pruebas-navegador.md`](https://github.com/diegod117/Proyecto_C.Basicas_Ucen/blob/main/docs/pruebas-navegador.md)
 - Pruebas de carga con Locust (back): `docs/pruebas-carga.md` (pendiente, M6)
 
+## Tests para la demo
+
+Cuatro tests rápidos (cada uno corre en segundos) y fáciles de explicar, de áreas distintas. Se corren desde `inventarioBackend` con el venv activado (sección 1).
+
+1. **Permisos por rol:** el docente recibe 403 al intentar cambiar el estado de una incidencia, y el estado sigue igual en la base (RNF-03).
+   `python manage.py test incidencias.tests.EstadoIncidenciaTests.test_docente_no_puede_cambiar_el_estado_403`
+2. **Regla de negocio:** aunque el POST diga "resuelta", la incidencia nace "pendiente", porque el estado lo pone el sistema (HU-10, CA-04.3).
+   `python manage.py test incidencias.tests.RegistrarIncidenciaTests.test_nace_pendiente_aunque_manden_otro_estado`
+3. **Alertas calculadas:** si se reponen los guantes, la alerta de reposición desaparece sola, porque Django calcula las alertas en cada petición (CA-05.3).
+   `python manage.py test incidencias.tests.AlertasTests.test_alerta_de_reposicion_desaparece_al_reponer`
+4. **Otra área (importación del Excel, Johann):** si una fila de la tanda está mala, responde 400 y no se guarda ninguna, ni siquiera las buenas (`transaction.atomic`, HU-16).
+   `python manage.py test inventario.tests.ImportarRecursosTests.test_una_fila_mala_da_400_y_no_guarda_nada`
+
 ---
 
 ## 1. Antes de correr los tests
