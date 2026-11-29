@@ -4,24 +4,57 @@ Configuración del proyecto SGIL (Sistema de Gestión de Inventario de Laborator
 Aquí se registran las apps, la base de datos, el idioma y la configuración de
 Django REST Framework. Es un archivo compartido: cada integrante agrega lo suyo
 dentro de sus marcadores (# ===== Área (Nombre) ===== ... # ===== Fin ... =====).
+
+EVA3: los datos que cambian entre el computador de cada uno y el servidor
+(clave secreta, DEBUG, hosts permitidos, base de datos) se leen de variables de entorno.
+En local no hay que configurar nada: se usan los valores por defecto.
+En Render se definen en el panel (ver .env.example).
 """
 
+import os
 from pathlib import Path
+
+import dj_database_url  # convierte DATABASE_URL en la configuración de la base
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/4.2/howto/deployment/checklist/
+# ===== Variables de entorno (Johann) =====
+# os.environ.get('NOMBRE', valor_por_defecto) lee la variable del sistema; si no
+# existe, usa el valor por defecto. Los valores por defecto sirven SOLO para local.
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-7hc21+8r@d&9-@kot(^gu4!kp1%kzk&@zj^pmlt47wic#@41zm'
+# Clave con la que Django firma sesiones y tokens CSRF. En producción tiene que ser
+# otra y secreta, por eso no se escribe en el código (la de abajo ya es pública en GitHub).
+SECRET_KEY = os.environ.get(
+    'SECRET_KEY',
+    'django-insecure-7hc21+8r@d&9-@kot(^gu4!kp1%kzk&@zj^pmlt47wic#@41zm',
+)
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# Las variables de entorno siempre son texto: "True" o "False".
+# Por eso se compara con 'True' para obtener un booleano de verdad.
+# En producción va DEBUG=False, así un error no muestra el código ni la configuración.
+DEBUG = os.environ.get('DEBUG', 'True') == 'True'
 
+# Dominios desde los que se puede llamar al back, separados por coma.
+# Ejemplo en Render: ALLOWED_HOSTS=sgil-api.onrender.com
+# split(',') arma la lista y strip() quita los espacios que hayan quedado.
 ALLOWED_HOSTS = []
+for host in os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(','):
+    if host.strip():
+        ALLOWED_HOSTS.append(host.strip())
+
+# CORS: el navegador bloquea un fetch del front (http://localhost:5173 o Vercel)
+# hacia el back (otro dominio) salvo que el back diga que ese origen está permitido.
+# Aquí va la lista de orígenes del front, separados por coma (con https:// y sin "/" final).
+# Ejemplo en Render: CORS_ALLOWED_ORIGINS=https://sgil.vercel.app
+# Por defecto, el servidor de desarrollo de Vite (npm run dev).
+# No se usa CORS_ALLOW_ALL_ORIGINS = True: dejaría que cualquier página usara la API.
+CORS_ALLOWED_ORIGINS = []
+for origen in os.environ.get('CORS_ALLOWED_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173').split(','):
+    if origen.strip():
+        CORS_ALLOWED_ORIGINS.append(origen.strip())
+# ===== Fin Variables de entorno (Johann) =====
 
 
 # Application definition
@@ -33,11 +66,15 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    # Funciones propias de PostgreSQL. La usamos para el lookup __unaccent
+    # (buscar sin importar tildes: "multimetro" encuentra "Multímetro").
+    'django.contrib.postgres',
 
     # Paquetes externos (están en requirements.txt)
     'rest_framework',             # Django REST Framework: serializers, vistas y API navegable
     'rest_framework.authtoken',   # crea la tabla de tokens para /api/token/ (Unidad IV)
     'django_filters',             # filtros con formulario en la API navegable
+    'corsheaders',                # CORS: deja que el front (otro dominio) llame a la API (EVA3)
 
     # ===== Usuarios e inventario (Johann) =====
     'usuarios',
@@ -56,6 +93,10 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    # CorsMiddleware va ANTES de CommonMiddleware: tiene que agregar los encabezados
+    # CORS incluso a las respuestas que CommonMiddleware corta antes (por ejemplo,
+    # la redirección que agrega el "/" final), o el navegador las bloquea.
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -87,22 +128,20 @@ WSGI_APPLICATION = 'sgil.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/4.2/ref/settings/#databases
 
-# Base de datos MySQL. Cada integrante la crea en su computador con bd/crear_bd.sql.
-# El ENGINE es el de MySQL, pero por debajo se conecta con PyMySQL
-# (ver sgil/__init__.py), así no hay que compilar nada en Windows ni en macOS.
+# Base de datos PostgreSQL (EVA3), en local y en producción.
+# dj_database_url.config() lee la variable DATABASE_URL y la convierte en el
+# diccionario que espera Django (ENGINE, NAME, USER, PASSWORD, HOST, PORT).
+# Así Render entrega una sola URL con todo y no hay que separar los datos a mano.
+# Si DATABASE_URL no existe, se usa la base local de cada uno (bd/crear_bd.sql):
+#   postgres://usuario:clave@servidor:puerto/base
+# conn_max_age=600 reutiliza la conexión hasta 10 minutos en vez de abrir una
+# nueva en cada petición (el servidor gratuito es lento para conectarse).
+# El driver es psycopg (trae binarios para Windows y macOS: no se compila nada).
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.mysql',
-        'NAME': 'sgil_db',
-        'USER': 'sgil',
-        'PASSWORD': 'sgil123',   # solo es la base local de cada uno
-        'HOST': 'localhost',
-        'PORT': '3306',
-        'OPTIONS': {
-            # utf8mb4 = el mismo juego de caracteres de la base (tildes, ñ, etc.)
-            'charset': 'utf8mb4',
-        },
-    }
+    'default': dj_database_url.config(
+        default='postgres://sgil:sgil123@localhost:5432/sgil_db',
+        conn_max_age=600,
+    ),
 }
 
 

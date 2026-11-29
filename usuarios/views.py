@@ -6,9 +6,13 @@ Vistas de la app usuarios.
   y arma el menú según el rol).
 """
 from django.contrib.auth.models import User
+from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import viewsets
+from rest_framework.filters import OrderingFilter
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from sgil.busqueda import BuscadorSinTildes
 
 from .permisos import EsEncargado, obtener_rol
 from .serializers import UsuarioSerializer
@@ -27,7 +31,9 @@ class UsuarioViewSet(viewsets.ModelViewSet):
     http_method_names = ['get', 'post', 'put', 'patch', 'head', 'options']
 
     filterset_fields = ['is_active', 'perfil__rol']     # /api/usuarios/?perfil__rol=docente
-    search_fields = ['first_name', 'email']              # /api/usuarios/?search=morales
+    # Buscador sin tildes (sgil/busqueda.py): "jose" encuentra "José".
+    filter_backends = [DjangoFilterBackend, BuscadorSinTildes, OrderingFilter]
+    search_fields = ['first_name__unaccent', 'email']    # /api/usuarios/?search=morales
     ordering_fields = ['first_name', 'email']
 
 

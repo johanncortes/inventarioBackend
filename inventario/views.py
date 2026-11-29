@@ -12,10 +12,13 @@ edita y borra → EsEncargadoOSoloLectura (usuarios/permisos.py).
 from django.db import transaction
 from django.db.models import Q
 from django.db.models.deletion import ProtectedError
+from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import status, viewsets
 from rest_framework.exceptions import ValidationError
+from rest_framework.filters import OrderingFilter
 from rest_framework.response import Response
 
+from sgil.busqueda import BuscadorSinTildes
 from usuarios.permisos import EsEncargadoODepartamento, EsEncargadoOSoloLectura
 
 from .models import ESTADOS, Categoria, Movimiento, Recurso, Sala, Torre, Unidad
@@ -47,7 +50,10 @@ class CategoriaViewSet(viewsets.ModelViewSet):
     queryset = Categoria.objects.all()
     serializer_class = CategoriaSerializer
     permission_classes = [EsEncargadoOSoloLectura]
-    search_fields = ['nombre', 'descripcion']
+    # Los mismos filtros de settings.py, pero con el buscador que ignora tildes
+    # (sgil/busqueda.py). "__unaccent" le quita las tildes a la columna en PostgreSQL.
+    filter_backends = [DjangoFilterBackend, BuscadorSinTildes, OrderingFilter]
+    search_fields = ['nombre__unaccent', 'descripcion__unaccent']   # ?search=instalacion
     ordering_fields = ['nombre']
 
     def destroy(self, request, *args, **kwargs):
@@ -109,9 +115,11 @@ class RecursoViewSet(viewsets.ModelViewSet):
 
     # Buscador (?search=multimetro): busca el texto dentro de estos campos.
     # unidades__numero también encuentra un recurso por el n° de serie de una de sus unidades.
-    # MySQL compara sin importar mayúsculas ni tildes (collation utf8mb4_unicode_ci),
-    # igual que el buscador del front.
-    search_fields = ['nombre', 'marca', 'numero_serie', 'unidades__numero']
+    # Busca sin importar mayúsculas ni tildes, igual que el buscador del front (CA-01.2):
+    # "__unaccent" le quita las tildes a la columna (PostgreSQL) y BuscadorSinTildes
+    # se las quita al texto buscado (ver sgil/busqueda.py).
+    filter_backends = [DjangoFilterBackend, BuscadorSinTildes, OrderingFilter]
+    search_fields = ['nombre__unaccent', 'marca__unaccent', 'numero_serie__unaccent', 'unidades__numero__unaccent']
 
     # Orden (?ordering=-fecha_adquisicion: el "-" invierte el orden, más nuevos primero).
     ordering_fields = ['nombre', 'fecha_adquisicion', 'codigo_ubicacion']
