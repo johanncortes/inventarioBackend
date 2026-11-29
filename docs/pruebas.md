@@ -37,6 +37,103 @@ El total del proyecto no se escribe aquí: lo entrega `python manage.py test`.
 
 Cada integrante edita **solo su sección** (entre sus marcadores), igual que en el README.
 
+<!-- ===== Usuarios e inventario (Johann) ===== -->
+
+### 3.1 usuarios (Johann) — `usuarios/tests.py` — 11 tests
+
+Toda la app: `python manage.py test usuarios`
+
+#### TokenTests — POST /api/token/ (login del front)
+
+Clase completa: `python manage.py test usuarios.tests.TokenTests`
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_login_correcto_entrega_el_token` | Con la clave correcta responde 200 y entrega el token guardado para ese usuario | RNF-03 | `python manage.py test usuarios.tests.TokenTests.test_login_correcto_entrega_el_token` |
+| `test_clave_mala_no_entrega_token` | Con una clave incorrecta responde 400 y no entrega token | RNF-03 | `python manage.py test usuarios.tests.TokenTests.test_clave_mala_no_entrega_token` |
+| `test_usuario_desactivado_no_entrega_token` | Un usuario desactivado no puede iniciar sesión (400) | HU-15, CA-15.3 | `python manage.py test usuarios.tests.TokenTests.test_usuario_desactivado_no_entrega_token` |
+
+#### YoTests — GET /api/usuarios/yo/ (el front arma el menú con el rol)
+
+Clase completa: `python manage.py test usuarios.tests.YoTests`
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_yo_devuelve_el_rol_del_docente` | Con el token del docente devuelve su rol, correo y nombre, sin la contraseña | RNF-03 | `python manage.py test usuarios.tests.YoTests.test_yo_devuelve_el_rol_del_docente` |
+| `test_yo_devuelve_el_rol_del_encargado` | Con el token del encargado devuelve el rol "encargado" | RNF-03 | `python manage.py test usuarios.tests.YoTests.test_yo_devuelve_el_rol_del_encargado` |
+| `test_yo_sin_token_403` | Sin token responde 403 | RNF-03 | `python manage.py test usuarios.tests.YoTests.test_yo_sin_token_403` |
+
+#### PermisosUsuariosTests — /api/usuarios/ (solo el encargado)
+
+Clase completa: `python manage.py test usuarios.tests.PermisosUsuariosTests`
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_encargado_lista_usuarios` | El encargado lista los usuarios (200) | HU-15, RF-14 | `python manage.py test usuarios.tests.PermisosUsuariosTests.test_encargado_lista_usuarios` |
+| `test_encargado_crea_usuario_201` | Se crean el usuario y su perfil con el rol, y la contraseña queda encriptada | HU-15, RF-14 | `python manage.py test usuarios.tests.PermisosUsuariosTests.test_encargado_crea_usuario_201` |
+| `test_docente_no_lista_ni_crea_usuarios_403` | El docente recibe 403 al listar y al crear, y no se crea nada | CA-15.1, RNF-03 | `python manage.py test usuarios.tests.PermisosUsuariosTests.test_docente_no_lista_ni_crea_usuarios_403` |
+| `test_departamento_no_lista_ni_crea_usuarios_403` | El departamento recibe 403 al listar y al crear | CA-15.1, RNF-03 | `python manage.py test usuarios.tests.PermisosUsuariosTests.test_departamento_no_lista_ni_crea_usuarios_403` |
+| `test_sin_sesion_403` | Sin sesión responde 403 | RNF-03 | `python manage.py test usuarios.tests.PermisosUsuariosTests.test_sin_sesion_403` |
+
+### 3.2 inventario (Johann) — `inventario/tests.py` — 18 tests
+
+Toda la app: `python manage.py test inventario`
+
+#### ImportarRecursosTests — POST /api/recursos/importar/ (carga del Excel por tandas)
+
+Clase completa: `python manage.py test inventario.tests.ImportarRecursosTests`
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_encargado_importa_la_tanda_201` | El encargado crea los 2 recursos y las 2 unidades de la balanza (201) | HU-16, RF-15 | `python manage.py test inventario.tests.ImportarRecursosTests.test_encargado_importa_la_tanda_201` |
+| `test_docente_no_puede_importar_403` | Solo el encargado importa: el docente recibe 403 y no se crea nada | HU-16, RNF-03 | `python manage.py test inventario.tests.ImportarRecursosTests.test_docente_no_puede_importar_403` |
+| `test_sin_sesion_403` | Sin sesión ni token responde 403 | RNF-03 | `python manage.py test inventario.tests.ImportarRecursosTests.test_sin_sesion_403` |
+| `test_una_fila_mala_da_400_y_no_guarda_nada` | Si una fila tiene errores responde 400 con los errores de esa fila y no se guarda ninguna | HU-16, RF-15 | `python manage.py test inventario.tests.ImportarRecursosTests.test_una_fila_mala_da_400_y_no_guarda_nada` |
+| `test_acepta_nombres_largos_de_la_planilla` | Un nombre de 338 caracteres, como en la planilla real, se guarda | HU-16, RF-15 | `python manage.py test inventario.tests.ImportarRecursosTests.test_acepta_nombres_largos_de_la_planilla` |
+| `test_sin_lista_de_recursos_da_400` | Un cuerpo sin "recursos", o con la lista vacía, responde 400 | HU-16 | `python manage.py test inventario.tests.ImportarRecursosTests.test_sin_lista_de_recursos_da_400` |
+
+#### CrearRecursoTests — POST /api/recursos/ (todos leen, solo el encargado crea)
+
+Clase completa: `python manage.py test inventario.tests.CrearRecursoTests`
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_encargado_crea_recurso_201` | Se crea el recurso y `save()` arma solo el código de ubicación (`B307-B1-M2`) | HU-11, CA-11.1 | `python manage.py test inventario.tests.CrearRecursoTests.test_encargado_crea_recurso_201` |
+| `test_docente_no_crea_recurso_403` | El docente puede ver el inventario, pero no crear: 403 y no se guarda nada | RNF-03 (el test dice RNF-05) | `python manage.py test inventario.tests.CrearRecursoTests.test_docente_no_crea_recurso_403` |
+
+#### BusquedaSinTildesTests — GET /api/recursos/?search= (sin importar tildes ni mayúsculas)
+
+Clase completa: `python manage.py test inventario.tests.BusquedaSinTildesTests`
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_sin_tilde_encuentra_el_nombre_con_tilde` | "multimetro" encuentra "Multímetro Fluke 87V" y "analitica" encuentra "Balanza analítica" | RF-02, HU-01 (el test dice CA-01.2) | `python manage.py test inventario.tests.BusquedaSinTildesTests.test_sin_tilde_encuentra_el_nombre_con_tilde` |
+| `test_con_tilde_y_mayusculas_tambien_encuentra` | "MULTÍMETRO" también lo encuentra | RF-02, HU-01 | `python manage.py test inventario.tests.BusquedaSinTildesTests.test_con_tilde_y_mayusculas_tambien_encuentra` |
+| `test_busca_por_numero_de_serie_de_una_unidad` | "flk-0001" encuentra el recurso por el número de serie de su unidad | RF-02, RF-11 | `python manage.py test inventario.tests.BusquedaSinTildesTests.test_busca_por_numero_de_serie_de_una_unidad` |
+| `test_texto_que_no_existe_no_encuentra_nada` | "microscopio" devuelve una lista vacía | RF-02, HU-01 | `python manage.py test inventario.tests.BusquedaSinTildesTests.test_texto_que_no_existe_no_encuentra_nada` |
+
+#### MovimientoTests — POST /api/movimientos/ (los movimientos cambian las cantidades)
+
+Clase completa: `python manage.py test inventario.tests.MovimientoTests`
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_cambio_de_estado_pasa_cantidad_de_disponible_a_danado` | 3 guantes pasan de Disponible a Dañado: quedan 7 y 3, y el movimiento queda a nombre del encargado | HU-02, RF-01, HU-06 | `python manage.py test inventario.tests.MovimientoTests.test_cambio_de_estado_pasa_cantidad_de_disponible_a_danado` |
+| `test_entrada_suma_a_disponible` | Una entrada por reposición de 5 deja 15 disponibles | HU-14, CA-14.1 | `python manage.py test inventario.tests.MovimientoTests.test_entrada_suma_a_disponible` |
+| `test_cambio_de_estado_de_una_unidad_con_numero_de_serie` | La unidad FLK-0001 pasa a Dañado: el multímetro queda con 0 disponibles y 1 dañado | HU-02, HU-12 | `python manage.py test inventario.tests.MovimientoTests.test_cambio_de_estado_de_una_unidad_con_numero_de_serie` |
+| `test_no_se_mueven_mas_unidades_de_las_que_hay_400` | Pasar 20 guantes cuando hay 10 responde 400 y las cantidades no cambian | HU-02, RF-01 | `python manage.py test inventario.tests.MovimientoTests.test_no_se_mueven_mas_unidades_de_las_que_hay_400` |
+
+#### CambioUbicacionTests — PATCH /api/recursos/{id}/ con otra sala
+
+Clase completa: `python manage.py test inventario.tests.CambioUbicacionTests`
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_cambio_de_ubicacion_queda_con_su_motivo` | Cambiar la sala deja en el historial la ubicación anterior, la nueva, el motivo y el usuario | HU-11, CA-11.3, RF-10 | `python manage.py test inventario.tests.CambioUbicacionTests.test_cambio_de_ubicacion_queda_con_su_motivo` |
+| `test_sin_cambiar_la_sala_no_queda_registro` | Si solo cambia el nombre, no queda un cambio de ubicación en el historial | HU-11, CA-11.3 | `python manage.py test inventario.tests.CambioUbicacionTests.test_sin_cambiar_la_sala_no_queda_registro` |
+
+<!-- ===== Fin Usuarios e inventario (Johann) ===== -->
+
 ## 4. Cómo agregar un test
 
 1. Escribe el test en el `tests.py` de tu app, con un docstring que diga qué prueba y qué HU, RF o CA cubre.
