@@ -44,6 +44,7 @@ class RaizAPI(APIView):
             'torres': url('torre-list'),
             'salas': url('sala-list'),
             'recursos': url('recurso-list'),
+            'recursos/importar': url('recursos-importar'),
             'unidades': url('unidad-list'),
             'movimientos': url('movimiento-list'),
             # ===== Fin Usuarios e inventario (Johann) =====

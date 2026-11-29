@@ -8,6 +8,9 @@ las URLs (inventario/urls.py, J9).
 
 Permisos (RF-08, RNF-05): todos los roles leen, solo el encargado crea,
 edita y borra → EsEncargadoOSoloLectura (usuarios/permisos.py).
+
+ImportarRecursosView (EVA3 J4) es un APIView y no un ViewSet porque no es un
+CRUD: recibe una tanda de recursos de la planilla Excel y los crea todos juntos (HU-16).
 """
 from django.db import transaction
 from django.db.models import Q
@@ -17,10 +20,12 @@ from rest_framework import status, viewsets
 from rest_framework.exceptions import ValidationError
 from rest_framework.filters import OrderingFilter
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from sgil.busqueda import BuscadorSinTildes
-from usuarios.permisos import EsEncargadoODepartamento, EsEncargadoOSoloLectura
+from usuarios.permisos import EsEncargado, EsEncargadoODepartamento, EsEncargadoOSoloLectura
 
+from . import importacion
 from .models import ESTADOS, Categoria, Movimiento, Recurso, Sala, Torre, Unidad
 from .serializers import (
     CategoriaSerializer,
@@ -217,3 +222,32 @@ class MovimientoViewSet(viewsets.ModelViewSet):
         escribe en el formulario (no se puede registrar a nombre de otro).
         """
         serializer.save(usuario=self.request.user)
+
+
+class ImportarRecursosView(APIView):
+    """POST /api/recursos/importar/: crea una tanda de recursos de la planilla Excel (HU-16).
+
+    Recibe {"recursos": [...]} (formato en el README, sección 5.2). La lógica está en
+    inventario/importacion.py; la vista solo lee la petición y arma la respuesta.
+    - 201 con cuántos recursos y unidades creó.
+    - 400 con los errores de cada fila; en ese caso NO se guarda ningún recurso.
+    Solo el encargado (EsEncargado): los demás roles reciben 403.
+    """
+
+    permission_classes = [EsEncargado]
+
+    def post(self, request):
+        # request.data es el JSON ya convertido a Python. Si no es un objeto
+        # {"recursos": [...]}, filas queda en None e importar_recursos responde el error.
+        filas = None
+        if isinstance(request.data, dict):
+            filas = request.data.get('recursos')
+        resultado, errores = importacion.importar_recursos(filas)
+
+        if errores:
+            return Response(
+                {'detail': 'No se guardó ningún recurso. Corrige las filas con errores y vuelve a enviar la tanda.',
+                 'errores': errores},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(resultado, status=status.HTTP_201_CREATED)
