@@ -126,7 +126,9 @@ class Recurso(models.Model):
     marca, proveedor, observación), igual que en el front.
     """
 
-    nombre = models.CharField(max_length=150)  # en la planilla se llama "descriptor"
+    # En la planilla se llama "descriptor". Máximo 400: algunos kits traen todo su
+    # contenido en el nombre (la planilla real tiene uno de 338 caracteres).
+    nombre = models.CharField(max_length=400)
 
     # PROTECT: no se puede borrar una categoría o una sala que todavía tiene recursos.
     # related_name='recursos' permite escribir categoria.recursos.all() o sala.recursos.all().
