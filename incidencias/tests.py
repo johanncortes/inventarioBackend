@@ -332,3 +332,38 @@ class AlertasTests(APITestCase):
 
         self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
         self.assertNotIn('Mesón', nombres(respuesta))
+
+    def test_unidad_danada_y_en_mantencion_generan_su_alerta(self):
+        """La unidad dañada da una alerta de reparación y la que está en mantención, una de mantención."""
+        respuesta_reparacion = self.client.get(self.URL, {'tipo': 'reparacion'})
+        respuesta_mantencion = self.client.get(self.URL, {'tipo': 'mantencion'})
+
+        self.assertEqual(respuesta_reparacion.status_code, status.HTTP_200_OK)
+        self.assertEqual(nombres(respuesta_reparacion), ['Multímetro'])
+        self.assertEqual(respuesta_reparacion.data['results'][0]['cantidad_afectada'], 1)
+
+        self.assertEqual(respuesta_mantencion.status_code, status.HTTP_200_OK)
+        self.assertEqual(nombres(respuesta_mantencion), ['Multímetro'])
+        self.assertEqual(respuesta_mantencion.data['results'][0]['cantidad_afectada'], 1)
+
+    def test_sin_filtro_cuenta_todas_las_alertas(self):
+        """Sin ?tipo= salen las 3 alertas, una por recurso y tipo, sin repetir (CA-05.1, CA-09.4).
+
+        "count" es el número que muestra el contador de alertas del menú.
+        """
+        respuesta = self.client.get(self.URL)
+
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        self.assertEqual(respuesta.data['count'], 3)
+
+    def test_alerta_de_reposicion_desaparece_al_reponer(self):
+        """Si los guantes vuelven a tener 10 disponibles, la alerta de reposición desaparece sola (CA-05.3)."""
+        # save() guarda el cambio en la base: la vista vuelve a leer los recursos
+        # desde la base, así que cambiar solo el objeto en memoria no serviría.
+        self.guantes.cantidad_disponible = 10
+        self.guantes.save()
+
+        respuesta = self.client.get(self.URL, {'tipo': 'reposicion'})
+
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        self.assertEqual(respuesta.data['count'], 0)
