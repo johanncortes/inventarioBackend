@@ -9,6 +9,8 @@ Cómo correrlos:
 
 - RegistrarIncidenciaTests: POST /api/incidencias/ responde 201 y la incidencia nace
   pendiente, con fecha y quien la registra puestos por el sistema (HU-04, HU-10, CA-04.3).
+- EstadoIncidenciaTests: PATCH /api/incidencias/{id}/ — el docente no puede cambiar el
+  estado y el encargado solo lo hace avanzar, nunca retroceder (HU-10, RNF-03).
 """
 from django.contrib.auth.models import User
 from rest_framework import status
@@ -133,3 +135,61 @@ class RegistrarIncidenciaTests(APITestCase):
 
         self.assertEqual(respuesta.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(Incidencia.objects.count(), 0)
+
+
+class EstadoIncidenciaTests(APITestCase):
+    """PATCH /api/incidencias/{id}/: quién puede cambiar el estado y hacia dónde.
+
+    El flujo es pendiente → en revisión → resuelta, sin retroceder
+    (TRANSICIONES_VALIDAS y validate_estado en incidencias/serializers.py).
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.encargado = crear_usuario('encargado@prueba.cl', Perfil.ENCARGADO)
+        cls.docente = crear_usuario('docente@prueba.cl', Perfil.DOCENTE)
+        recurso, unidad = crear_multimetro_con_unidad()
+        # Se crea directo en la base (sin la API): nace pendiente por el default del modelo.
+        cls.incidencia = Incidencia.objects.create(recurso=recurso, unidad=unidad,
+                                                   descripcion='Pantalla sin lectura',
+                                                   registrada_por=cls.encargado)
+
+    def url(self):
+        """URL del detalle de la incidencia del test."""
+        return f'/api/incidencias/{self.incidencia.id}/'
+
+    def test_docente_no_puede_cambiar_el_estado_403(self):
+        """El docente recibe 403 al cambiar el estado (y tampoco puede verla); el estado no cambia."""
+        self.client.force_authenticate(self.docente)
+
+        respuesta = self.client.patch(self.url(), {'estado': Incidencia.EN_REVISION}, format='json')
+
+        self.assertEqual(respuesta.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.get(self.url()).status_code, status.HTTP_403_FORBIDDEN)
+        # Se vuelve a leer desde la base para comprobar que sigue pendiente.
+        self.incidencia.refresh_from_db()
+        self.assertEqual(self.incidencia.estado, Incidencia.PENDIENTE)
+
+    def test_encargado_avanza_de_pendiente_a_en_revision_200(self):
+        """El encargado sí puede avanzar el estado al siguiente paso."""
+        self.client.force_authenticate(self.encargado)
+
+        respuesta = self.client.patch(self.url(), {'estado': Incidencia.EN_REVISION}, format='json')
+
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        self.incidencia.refresh_from_db()
+        self.assertEqual(self.incidencia.estado, Incidencia.EN_REVISION)
+
+    def test_no_se_puede_retroceder_el_estado_400(self):
+        """Una incidencia resuelta no puede volver a pendiente: 400 con el error en "estado"."""
+        # Se deja resuelta directo en la base para partir desde ese estado.
+        self.incidencia.estado = Incidencia.RESUELTA
+        self.incidencia.save()
+        self.client.force_authenticate(self.encargado)
+
+        respuesta = self.client.patch(self.url(), {'estado': Incidencia.PENDIENTE}, format='json')
+
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('estado', respuesta.data)
+        self.incidencia.refresh_from_db()
+        self.assertEqual(self.incidencia.estado, Incidencia.RESUELTA)
