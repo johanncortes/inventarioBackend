@@ -4,24 +4,44 @@ Configuración del proyecto SGIL (Sistema de Gestión de Inventario de Laborator
 Aquí se registran las apps, la base de datos, el idioma y la configuración de
 Django REST Framework. Es un archivo compartido: cada integrante agrega lo suyo
 dentro de sus marcadores (# ===== Área (Nombre) ===== ... # ===== Fin ... =====).
+
+EVA3: los datos que cambian entre el computador de cada uno y el servidor
+(clave secreta, DEBUG, hosts permitidos) se leen de variables de entorno.
+En local no hay que configurar nada: se usan los valores por defecto.
+En Render se definen en el panel (ver .env.example).
 """
 
+import os
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/4.2/howto/deployment/checklist/
+# ===== Variables de entorno (Johann) =====
+# os.environ.get('NOMBRE', valor_por_defecto) lee la variable del sistema; si no
+# existe, usa el valor por defecto. Los valores por defecto sirven SOLO para local.
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-7hc21+8r@d&9-@kot(^gu4!kp1%kzk&@zj^pmlt47wic#@41zm'
+# Clave con la que Django firma sesiones y tokens CSRF. En producción tiene que ser
+# otra y secreta, por eso no se escribe en el código (la de abajo ya es pública en GitHub).
+SECRET_KEY = os.environ.get(
+    'SECRET_KEY',
+    'django-insecure-7hc21+8r@d&9-@kot(^gu4!kp1%kzk&@zj^pmlt47wic#@41zm',
+)
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# Las variables de entorno siempre son texto: "True" o "False".
+# Por eso se compara con 'True' para obtener un booleano de verdad.
+# En producción va DEBUG=False, así un error no muestra el código ni la configuración.
+DEBUG = os.environ.get('DEBUG', 'True') == 'True'
 
+# Dominios desde los que se puede llamar al back, separados por coma.
+# Ejemplo en Render: ALLOWED_HOSTS=sgil-api.onrender.com
+# split(',') arma la lista y strip() quita los espacios que hayan quedado.
 ALLOWED_HOSTS = []
+for host in os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(','):
+    if host.strip():
+        ALLOWED_HOSTS.append(host.strip())
+# ===== Fin Variables de entorno (Johann) =====
 
 
 # Application definition
