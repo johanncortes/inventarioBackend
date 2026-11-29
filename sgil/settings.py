@@ -92,6 +92,11 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # WhiteNoise (EVA3, despliegue): sirve los archivos estáticos (CSS y JS del admin
+    # y de la API navegable) desde gunicorn. Con DEBUG=False Django ya no los sirve
+    # solo, y Render no tiene otro servidor para eso. Va justo después de
+    # SecurityMiddleware, como pide la documentación de WhiteNoise.
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     # CorsMiddleware va ANTES de CommonMiddleware: tiene que agregar los encabezados
     # CORS incluso a las respuestas que CommonMiddleware corta antes (por ejemplo,
@@ -183,6 +188,30 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/4.2/howto/static-files/
 
 STATIC_URL = 'static/'
+
+# Carpeta donde "collectstatic" junta los estáticos de todas las apps (admin, DRF...)
+# para que WhiteNoise los sirva en producción. No se sube a Git (.gitignore).
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+
+# Cómo se guardan los archivos (Django 4.2+):
+# - default: los archivos subidos (no usamos, se deja el de Django).
+# - staticfiles: en producción, WhiteNoise los comprime (gzip) y les agrega un hash al
+#   nombre (style.a1b2c3.css), así el navegador los guarda en caché sin quedarse con una
+#   versión vieja. Eso exige haber corrido collectstatic (lo hace build.sh en Render).
+#   En local (DEBUG=True) se usa el normal de Django, para no tener que correr
+#   collectstatic antes de runserver ni antes de los tests.
+ALMACEN_ESTATICOS = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+if DEBUG:
+    ALMACEN_ESTATICOS = 'django.contrib.staticfiles.storage.StaticFilesStorage'
+
+STORAGES = {
+    'default': {
+        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+    },
+    'staticfiles': {
+        'BACKEND': ALMACEN_ESTATICOS,
+    },
+}
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/4.2/ref/settings/#default-auto-field
