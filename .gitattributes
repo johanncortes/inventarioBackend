@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# build.sh lo ejecuta Render (Linux): siempre con fin de línea LF, aunque se edite en Windows.
+*.sh text eol=lf

@@ -297,6 +297,7 @@ Endpoints para la gestión y auditoría de incidencias (HU-04, HU-10) y panel di
 ├── manage.py
 ├── requirements.txt
 ├── .env.example              # variables de entorno para producción (Render)
+├── build.sh                  # lo que ejecuta Render al desplegar (pip, collectstatic, migrate)
 ├── bd/crear_bd.sql           # crea la base y el usuario de PostgreSQL
 ├── docs/plan-eva2-backend.md # plan del equipo (EVA2)
 ├── docs/plan-eva3.md         # plan del equipo (EVA3)
@@ -326,6 +327,74 @@ Torre ──< Sala ──< Recurso >── Categoria
 ```powershell
 python manage.py check                       # sin errores
 python manage.py makemigrations --check      # no debe quedar nada sin migrar
+python manage.py test                        # todos los tests en verde
 ```
 
 Para probar en una base limpia: `bd/crear_bd.sql` → `migrate` → `loaddata`.
+
+---
+
+## 8. Despliegue en Render
+
+El back se publica en **Render** (gratis): un *Web Service* con gunicorn más una base **PostgreSQL** gestionada. El front va en Vercel y llama a la URL pública de Render.
+
+### 8.1 Crear la base de datos
+
+1. En [dashboard.render.com](https://dashboard.render.com): **New → Postgres**, plan **Free**, región **Oregon** (la misma del Web Service).
+2. Cuando esté lista, en **Connections** copia:
+   - **Internal Database URL** → para el Web Service (va por la red interna de Render).
+   - **External Database URL** → para cargar los fixtures desde tu computador (sección 8.4).
+3. Revisa en el panel **cuándo vence** la base gratuita. Si vence antes de la EVA3, usa [Neon](https://neon.tech) (Postgres gratis) y pon su URL en `DATABASE_URL`.
+
+### 8.2 Crear el Web Service
+
+**New → Web Service** → conectar el repo de GitHub, rama `main`, runtime **Python 3**, plan **Free**.
+
+| Campo | Valor |
+|---|---|
+| Build Command | `./build.sh` |
+| Start Command | `gunicorn sgil.wsgi` |
+
+[build.sh](build.sh) hace `pip install -r requirements.txt`, `collectstatic --noinput` y `migrate`. Cada push a `main` vuelve a desplegar solo.
+
+### 8.3 Variables de entorno
+
+En el Web Service → **Environment**. Son las de [.env.example](.env.example), más la versión de Python:
+
+| Variable | Valor | Para qué |
+|---|---|---|
+| `PYTHON_VERSION` | `3.11.11` | Django 4.2 no es compatible oficialmente con la 3.13, que es la que Render usa por defecto |
+| `SECRET_KEY` | una clave larga y aleatoria (botón **Generate**) | Firma sesiones y tokens CSRF. Nunca la de `settings.py` |
+| `DEBUG` | `False` | Que un error no muestre el código. Activa también las cookies seguras |
+| `ALLOWED_HOSTS` | `sgil-api.onrender.com` | El dominio del back, sin `https://` |
+| `DATABASE_URL` | la **Internal Database URL** | La base de Render |
+| `CORS_ALLOWED_ORIGINS` | `https://sgil.vercel.app` | La URL del front en Vercel, sin `/` final |
+| `CSRF_TRUSTED_ORIGINS` | `https://sgil-api.onrender.com` | El botón **Log in** de la API navegable y `/admin/` en https |
+
+(Cambia `sgil-api` y `sgil` por los nombres reales de los servicios.)
+
+### 8.4 Cargar los datos de prueba (una sola vez)
+
+Después del primer despliegue (que ya corrió `migrate`), desde tu computador, con el venv activado y apuntando a la base de Render con la **External Database URL**:
+
+**macOS:**
+
+```bash
+DATABASE_URL="<External Database URL>" python manage.py loaddata usuarios inventario reservas incidencias
+```
+
+**Windows (PowerShell):**
+
+```powershell
+$env:DATABASE_URL="<External Database URL>"
+python manage.py loaddata usuarios inventario reservas incidencias
+Remove-Item Env:DATABASE_URL     # vuelve a usar la base local
+```
+
+> ⚠️ Hazlo **una sola vez**: si se repite da error de clave duplicada. Después, **cambia la contraseña del encargado** (`PATCH /api/usuarios/{id}/` con `contrasena`), porque `prueba123` está en el README. El resto del inventario se carga con la importación del Excel desde la URL pública del front.
+
+### 8.5 Probar
+
+- Abre `https://sgil-api.onrender.com/api/`: debe verse la API navegable **con sus estilos** (los sirve WhiteNoise) y el **Log in** debe funcionar.
+- El plan gratuito **se duerme** tras 15 minutos sin uso: la primera petición tarda unos 50 segundos. Abre la URL unos minutos antes de la demo.
+- Si el despliegue falla, revisa **Logs** en Render: el paso de `build.sh` que falló aparece al final.
