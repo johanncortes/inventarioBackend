@@ -61,6 +61,11 @@ class UsuarioSGIL(HttpUser):
     Así cada petición siguiente ya lleva Authorization: Token <clave>.
     """
 
+    # abstract = True: esta clase solo sirve de base para las de abajo. Sin esto,
+    # Locust la usaría como un usuario más y fallaría con "No tasks defined on
+    # UsuarioSGIL" al correr sin elegir clase (locust -f carga/locustfile.py ...).
+    abstract = True
+
     # Espera entre 1 y 3 segundos entre tareas (simula uso humano real).
     wait_time = between(1, 3)
     # Credenciales a sobreescribir por cada subclase.
@@ -73,17 +78,19 @@ class UsuarioSGIL(HttpUser):
         Pide el token al backend y lo guarda para usarlo en todas las peticiones.
         Si falla, el usuario se detiene (no tiene sentido seguir sin autenticarse).
         """
-        respuesta = self.client.post(
+        # catch_response=True deja decidir a mano si la respuesta cuenta como
+        # éxito o como error (sin eso, respuesta.failure() no existe).
+        with self.client.post(
             '/api/token/',
             json={'username': self._username, 'password': self._password},
             name='/api/token/ [login]',
-        )
-        if respuesta.status_code != 200:
-            # Si el login falla, se registra como error y se para este usuario.
-            respuesta.failure(f'Login fallido para {self._username}: {respuesta.status_code}')
-            return
-
-        token = respuesta.json().get('token', '')
+            catch_response=True,
+        ) as respuesta:
+            if respuesta.status_code != 200:
+                # Si el login falla, se registra como error y se para este usuario.
+                respuesta.failure(f'Login fallido para {self._username}: {respuesta.status_code}')
+                return
+            token = respuesta.json().get('token', '')
         # Agrega el token a todas las peticiones siguientes de este usuario.
         self.client.headers.update({'Authorization': f'Token {token}'})
 

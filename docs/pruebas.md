@@ -7,7 +7,7 @@ Los tests usan `APITestCase` de Django REST Framework, que hereda de `TestCase` 
 - Back (este archivo): [`inventarioBackend/docs/pruebas.md`](https://github.com/johanncortes/inventarioBackend/blob/main/docs/pruebas.md)
 - Front (Jest + React Testing Library): [`Proyecto_C.Basicas_Ucen/docs/pruebas.md`](https://github.com/diegod117/Proyecto_C.Basicas_Ucen/blob/main/docs/pruebas.md)
 - Pruebas en el navegador (front): [`Proyecto_C.Basicas_Ucen/docs/pruebas-navegador.md`](https://github.com/diegod117/Proyecto_C.Basicas_Ucen/blob/main/docs/pruebas-navegador.md)
-- Pruebas de carga con Locust (back): `docs/pruebas-carga.md` (pendiente, M6)
+- Pruebas de carga con Locust (back): `docs/pruebas-carga.md` (resultados locales listos; faltan los de Render, M6)
 
 ## Tests para la demo
 
@@ -149,13 +149,83 @@ Clase completa: `python manage.py test inventario.tests.CambioUbicacionTests`
 
 <!-- ===== Reservas (Martín) ===== -->
 
-### 3.3 reservas (Martín) — `reservas/tests.py`
+### 3.3 reservas (Martín) — `reservas/tests.py` — 18 tests
 
-Pendiente (M1, M2).
+Toda la app: `python manage.py test reservas`. M1: las 5 primeras clases; M2: las 3 de `/api/disponibilidad/`.
+
+#### TestsReservasSinSesion — sin sesión
+
+Clase completa: `python manage.py test reservas.tests.TestsReservasSinSesion`
 
 | Test | Qué prueba | Cubre | Comando para correrlo solo |
 |---|---|---|---|
-| `test_nombre_del_test` | (qué prueba) | (HU, RF o CA) | `python manage.py test reservas.tests.Clase.test_nombre_del_test` |
+| `test_listar_reservas_sin_sesion_da_403` | GET /api/reservas/ sin autenticar devuelve 403 (Forbidden). | RNF-03 | `python manage.py test reservas.tests.TestsReservasSinSesion.test_listar_reservas_sin_sesion_da_403` |
+| `test_crear_reserva_sin_sesion_da_403` | POST /api/reservas/ sin autenticar devuelve 403. | RNF-03 | `python manage.py test reservas.tests.TestsReservasSinSesion.test_crear_reserva_sin_sesion_da_403` |
+
+#### TestsDocenteCreaReserva — el docente crea su reserva
+
+Clase completa: `python manage.py test reservas.tests.TestsDocenteCreaReserva`
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_docente_crea_reserva_da_201` | POST /api/reservas/ con datos válidos devuelve 201 y la reserva queda en la base. | HU-03, RF-03 | `python manage.py test reservas.tests.TestsDocenteCreaReserva.test_docente_crea_reserva_da_201` |
+| `test_docente_no_puede_reservar_sin_fecha` | POST sin fecha devuelve 400. | HU-03, RF-03 | `python manage.py test reservas.tests.TestsDocenteCreaReserva.test_docente_no_puede_reservar_sin_fecha` |
+
+#### TestsDocenteSoloVeSusReservas — cada docente ve solo las suyas
+
+Clase completa: `python manage.py test reservas.tests.TestsDocenteSoloVeSusReservas`
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_docente2_no_ve_reserva_de_docente1` | El docente2 lista sus reservas y el resultado está vacío. | RNF-08, RNF-03 | `python manage.py test reservas.tests.TestsDocenteSoloVeSusReservas.test_docente2_no_ve_reserva_de_docente1` |
+| `test_encargado_ve_todas_las_reservas` | El encargado lista todas las reservas (ve la del docente1). | RNF-08, RNF-03 | `python manage.py test reservas.tests.TestsDocenteSoloVeSusReservas.test_encargado_ve_todas_las_reservas` |
+
+#### TestsValidacionDisponibilidad — no se reserva más de lo disponible
+
+Clase completa: `python manage.py test reservas.tests.TestsValidacionDisponibilidad`
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_reservar_mas_de_lo_disponible_da_400` | Pedir más unidades de las libres devuelve 400 con mensaje claro. | HU-07, HU-08 | `python manage.py test reservas.tests.TestsValidacionDisponibilidad.test_reservar_mas_de_lo_disponible_da_400` |
+| `test_reservar_lo_disponible_exacto_da_201` | Pedir exactamente las unidades libres (2) devuelve 201. | HU-07, HU-08 | `python manage.py test reservas.tests.TestsValidacionDisponibilidad.test_reservar_lo_disponible_exacto_da_201` |
+
+#### TestsCancelarReserva — cancelar
+
+Clase completa: `python manage.py test reservas.tests.TestsCancelarReserva`
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_cancelar_reserva_propia_da_200` | PATCH /api/reservas/{id}/ con {cancelada: true} cancela la reserva. | HU-03, RNF-08 | `python manage.py test reservas.tests.TestsCancelarReserva.test_cancelar_reserva_propia_da_200` |
+| `test_docente2_no_puede_cancelar_reserva_ajena` | Otro docente no puede cancelar una reserva que no es suya → 404. | HU-03, RNF-08 | `python manage.py test reservas.tests.TestsCancelarReserva.test_docente2_no_puede_cancelar_reserva_ajena` |
+
+#### TestsDisponibilidadSinSesion — /api/disponibilidad/ sin sesión
+
+Clase completa: `python manage.py test reservas.tests.TestsDisponibilidadSinSesion`
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_disponibilidad_sin_sesion_da_403` | GET /api/disponibilidad/ sin autenticar devuelve 403. | RNF-03 | `python manage.py test reservas.tests.TestsDisponibilidadSinSesion.test_disponibilidad_sin_sesion_da_403` |
+
+#### TestsDisponibilidadParametros — /api/disponibilidad/ revisa sus parámetros
+
+Clase completa: `python manage.py test reservas.tests.TestsDisponibilidadParametros`
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_sin_parametros_da_400` | GET sin parámetros devuelve 400 con los 4 errores. | CA-03.2, CA-03.3 | `python manage.py test reservas.tests.TestsDisponibilidadParametros.test_sin_parametros_da_400` |
+| `test_recurso_inexistente_da_404` | Recurso que no existe → 404. | CA-03.2, CA-03.3 | `python manage.py test reservas.tests.TestsDisponibilidadParametros.test_recurso_inexistente_da_404` |
+| `test_hora_fin_antes_de_inicio_da_400` | hora_fin <= hora_inicio → 400. | CA-03.2, CA-03.3 | `python manage.py test reservas.tests.TestsDisponibilidadParametros.test_hora_fin_antes_de_inicio_da_400` |
+
+#### TestsDisponibilidadCalculo — /api/disponibilidad/ calcula unidades y salas libres
+
+Clase completa: `python manage.py test reservas.tests.TestsDisponibilidadCalculo`
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_sin_reservas_devuelve_total_disponible` | Sin reservas previas, unidades_disponibles = cantidad_disponible del recurso. | CA-03.2, HU-07, CA-08.3 | `python manage.py test reservas.tests.TestsDisponibilidadCalculo.test_sin_reservas_devuelve_total_disponible` |
+| `test_con_reservas_descuenta_las_ocupadas` | Con 7 unidades ya reservadas en ese horario, disponibles = 10 - 7 = 3. | CA-03.2, HU-07, CA-08.3 | `python manage.py test reservas.tests.TestsDisponibilidadCalculo.test_con_reservas_descuenta_las_ocupadas` |
+| `test_devuelve_salas_libres` | La respuesta incluye el campo salas_libres como lista. | CA-03.2, HU-07, CA-08.3 | `python manage.py test reservas.tests.TestsDisponibilidadCalculo.test_devuelve_salas_libres` |
+| `test_sala_ocupada_no_aparece_en_salas_libres` | Una sala que ya tiene reserva en ese horario no aparece en salas_libres. | CA-03.2, HU-07, CA-08.3 | `python manage.py test reservas.tests.TestsDisponibilidadCalculo.test_sala_ocupada_no_aparece_en_salas_libres` |
 
 <!-- ===== Fin Reservas (Martín) ===== -->
 
