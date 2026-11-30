@@ -238,14 +238,22 @@ class TestsCancelarReserva(APITestCase):
         self.assertTrue(self.reserva.cancelada)
 
     def test_docente2_no_puede_cancelar_reserva_ajena(self):
-        """Otro docente no puede cancelar una reserva que no es suya → 403."""
+        """Otro docente no puede cancelar una reserva que no es suya → 404.
+
+        Es 404 y no 403 a propósito: el queryset del docente solo tiene SUS
+        reservas, así que para él la de otro "no existe" (ni siquiera se le
+        confirma que existe). Así lo documenta el README (sección 5.3).
+        """
         otro = crear_usuario('otro.docente', Perfil.DOCENTE)
         self.client.force_authenticate(user=otro)
         respuesta = self.client.patch(
             f'/api/reservas/{self.reserva.pk}/',
             {'cancelada': True},
         )
-        self.assertEqual(respuesta.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(respuesta.status_code, status.HTTP_404_NOT_FOUND)
+        # Y la reserva sigue activa
+        self.reserva.refresh_from_db()
+        self.assertFalse(self.reserva.cancelada)
 
 
 # ---------------------------------------------------------------------------
