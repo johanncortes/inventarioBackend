@@ -254,12 +254,16 @@ class Movimiento(models.Model):
     SALIDA = 'salida'                        # salen unidades por daño (a mantención o de baja)
     CAMBIO_UBICACION = 'cambio_ubicacion'    # el recurso se movió de sala, bodega o mueble
     ALTA = 'alta'                            # el recurso se agregó al inventario
+    # El encargado contó el recurso y corrige las cantidades de cada estado a lo real
+    # (EVA3: al recibir la app hay que verificar el inventario). Solo recursos sin n° de serie.
+    AJUSTE = 'ajuste'
     TIPOS = [
         (CAMBIO_ESTADO, 'Cambio de estado'),
         (ENTRADA, 'Entrada'),
         (SALIDA, 'Salida'),
         (CAMBIO_UBICACION, 'Cambio de ubicación'),
         (ALTA, 'Alta'),
+        (AJUSTE, 'Ajuste de inventario'),
     ]
 
     # Por qué entra o sale una unidad (RF-13, CA-14.1 y CA-14.2)

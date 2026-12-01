@@ -1,6 +1,7 @@
 """
-Reglas de los movimientos del inventario: cambio de estado, entrada y salida.
-Cubre: HU-02 (cambiar estado), HU-14 y RF-13 (entradas y salidas), HU-06 (historial).
+Reglas de los movimientos del inventario: cambio de estado, entrada, salida y ajuste.
+Cubre: HU-02 (cambiar estado), HU-14 y RF-13 (entradas y salidas), HU-06 (historial)
+y el ajuste de inventario (EVA3: el encargado corrige las cantidades a lo que contó).
 
 Son las mismas reglas del front (src/utils/cambioEstado.ts y src/utils/movimientos.ts):
 - Las funciones validar_* devuelven un mensaje de error, o '' si todo está bien.
@@ -13,6 +14,16 @@ Dos formas de mover unidades:
 from django.utils import timezone
 
 from .models import DADO_DE_BAJA, DISPONIBLE, ESTADOS, Movimiento, Unidad
+
+# Abreviaturas para el resumen del ajuste en el historial. valor_anterior y
+# valor_nuevo guardan hasta 60 caracteres: con los nombres completos no cabe.
+ABREVIATURAS = {
+    'disponible': 'disp.',
+    'en_uso': 'en uso',
+    'danado': 'dañ.',
+    'en_mantencion': 'mant.',
+    'dado_de_baja': 'baja',
+}
 
 
 def texto_estado(estado):
@@ -126,16 +137,54 @@ def validar_salida(recurso, unidad, subtipo, estado_anterior, cantidad, motivo):
     return ''
 
 
-def aplicar_movimiento(movimiento, numero_unidad_nueva=''):
+def texto_cantidades(cantidades):
+    """ {'disponible': 12, 'en_uso': 0, ...} → '12 disp. · 0 en uso · 1 dañ. · 1 mant. · 0 baja'. """
+    partes = []
+    for estado, _texto in ESTADOS:
+        partes.append(f'{cantidades[estado]} {ABREVIATURAS[estado]}')
+    return ' · '.join(partes)
+
+
+def validar_ajuste(recurso, cantidades_nuevas, motivo):
+    """Ajuste de inventario: las cantidades reales de cada estado, después de contar el recurso.
+
+    cantidades_nuevas es un diccionario con los 5 estados, o None si faltó alguno.
+    """
+    # En equipos e instrumentos cada unidad tiene su n° de serie: no se puede
+    # decir "hay 3 dañados" sin saber cuáles. Ahí se cambia el estado de cada unidad.
+    if usa_unidades(recurso):
+        return (f'{recurso.nombre} se maneja por unidades con n° de serie: '
+                'cambia el estado de cada unidad o registra una entrada.')
+    if cantidades_nuevas is None:
+        return 'Indica la cantidad real de los 5 estados (puede ser 0).'
+    if cantidades_nuevas == recurso.obtener_cantidades():
+        return 'Las cantidades son iguales a las actuales: no hay nada que ajustar.'
+    if motivo.strip() == '':
+        return 'Escribe el motivo del ajuste (ej: "Conteo de inventario de diciembre").'
+    return ''
+
+
+def aplicar_movimiento(movimiento, numero_unidad_nueva='', cantidades_nuevas=None):
     """Hace el cambio en el inventario. Se llama con el movimiento YA validado, antes de guardarlo.
 
     - Entrada con n° de serie: crea la unidad nueva en "disponible".
     - Entrada sin n° de serie: suma la cantidad a "disponible".
     - Cambio de estado o salida de una unidad: le cambia el estado a esa unidad.
     - Cambio de estado o salida sin unidades: resta del estado de origen y suma al nuevo.
+    - Ajuste: deja cada cantidad_<estado> en el número que contó el encargado.
     También llena valor_anterior y valor_nuevo, que muestra la tabla del historial.
     """
     recurso = movimiento.recurso
+
+    if movimiento.tipo == Movimiento.AJUSTE:
+        # El historial guarda las cantidades de antes y de después, y en "cantidad" el total nuevo.
+        movimiento.valor_anterior = texto_cantidades(recurso.obtener_cantidades())
+        for estado, cantidad in cantidades_nuevas.items():
+            setattr(recurso, 'cantidad_' + estado, cantidad)
+        recurso.save()
+        movimiento.valor_nuevo = texto_cantidades(cantidades_nuevas)
+        movimiento.cantidad = recurso.obtener_cantidad_total()
+        return
 
     if movimiento.tipo == Movimiento.ENTRADA and numero_unidad_nueva != '':
         unidad = Unidad.objects.create(recurso=recurso, numero=numero_unidad_nueva, estado=DISPONIBLE)
