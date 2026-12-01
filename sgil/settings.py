@@ -261,8 +261,9 @@ REST_FRAMEWORK = {
     ],
     # Paginación por número de página (?page=2).
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
-    # Igual que el inventario del front. Eran 9 (CA-01.3, grilla de 3x3); desde la EVA3
-    # son 12, porque con los ~150 recursos de la planilla 9 por página quedaba corto
-    # y 12 se reparte parejo en grillas de 3 o 4 columnas.
-    'PAGE_SIZE': 12,
+    # Eran 9 (CA-01.3, grilla de 3x3). Desde la EVA3 el front pide TODAS las páginas
+    # (sigue el campo "next") y pagina en memoria de a 12, así que este número ya no
+    # cambia lo que se ve: solo cuántas peticiones hace el front. Con 18 son más o
+    # menos la mitad que con 9 (cada página extra es un GET y un preflight de CORS).
+    'PAGE_SIZE': 18,
 }
