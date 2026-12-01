@@ -88,7 +88,7 @@ Clase completa: `python manage.py test usuarios.tests.PermisosUsuariosTests`
 | `test_departamento_no_lista_ni_crea_usuarios_403` | El departamento recibe 403 al listar y al crear | CA-15.1, RNF-03 | `python manage.py test usuarios.tests.PermisosUsuariosTests.test_departamento_no_lista_ni_crea_usuarios_403` |
 | `test_sin_sesion_403` | Sin sesión responde 403 | RNF-03 | `python manage.py test usuarios.tests.PermisosUsuariosTests.test_sin_sesion_403` |
 
-### 3.2 inventario (Johann) — `inventario/tests.py` — 18 tests
+### 3.2 inventario (Johann) — `inventario/tests.py` — 24 tests
 
 Toda la app: `python manage.py test inventario`
 
@@ -135,6 +135,19 @@ Clase completa: `python manage.py test inventario.tests.MovimientoTests`
 | `test_entrada_suma_a_disponible` | Una entrada por reposición de 5 deja 15 disponibles | HU-14, CA-14.1 | `python manage.py test inventario.tests.MovimientoTests.test_entrada_suma_a_disponible` |
 | `test_cambio_de_estado_de_una_unidad_con_numero_de_serie` | La unidad FLK-0001 pasa a Dañado: el multímetro queda con 0 disponibles y 1 dañado | HU-02, HU-12 | `python manage.py test inventario.tests.MovimientoTests.test_cambio_de_estado_de_una_unidad_con_numero_de_serie` |
 | `test_no_se_mueven_mas_unidades_de_las_que_hay_400` | Pasar 20 guantes cuando hay 10 responde 400 y las cantidades no cambian | HU-02, RF-01 | `python manage.py test inventario.tests.MovimientoTests.test_no_se_mueven_mas_unidades_de_las_que_hay_400` |
+
+#### AjusteInventarioTests — POST /api/movimientos/ con tipo "ajuste" (botón "Editar", EVA3)
+
+Clase completa: `python manage.py test inventario.tests.AjusteInventarioTests`
+
+| Test | Qué prueba | Cubre | Comando para correrlo solo |
+|---|---|---|---|
+| `test_ajuste_fija_las_cantidades_y_queda_en_el_historial` | Había 10 guantes disponibles; el ajuste deja 8 disponibles y 1 dañado, y el historial guarda las cantidades de antes y después, el total y el usuario | HU-06, RF-01 | `python manage.py test inventario.tests.AjusteInventarioTests.test_ajuste_fija_las_cantidades_y_queda_en_el_historial` |
+| `test_sin_motivo_da_400_y_no_cambia_nada` | Un ajuste sin motivo responde 400 y no cambia las cantidades ni crea el registro | HU-06 | `python manage.py test inventario.tests.AjusteInventarioTests.test_sin_motivo_da_400_y_no_cambia_nada` |
+| `test_si_falta_una_cantidad_da_400` | Si falta una de las 5 cantidades responde 400 | RF-01 | `python manage.py test inventario.tests.AjusteInventarioTests.test_si_falta_una_cantidad_da_400` |
+| `test_cantidades_iguales_a_las_actuales_da_400` | Si las cantidades son iguales a las actuales responde 400 (no hay nada que ajustar) | HU-06 | `python manage.py test inventario.tests.AjusteInventarioTests.test_cantidades_iguales_a_las_actuales_da_400` |
+| `test_recurso_con_numero_de_serie_no_se_ajusta_400` | Un instrumento con n° de serie no se ajusta por cantidades: se cambia el estado de cada unidad | HU-12 | `python manage.py test inventario.tests.AjusteInventarioTests.test_recurso_con_numero_de_serie_no_se_ajusta_400` |
+| `test_docente_no_puede_ajustar_403` | El docente recibe 403 al intentar un ajuste | RNF-03 | `python manage.py test inventario.tests.AjusteInventarioTests.test_docente_no_puede_ajustar_403` |
 
 #### CambioUbicacionTests — PATCH /api/recursos/{id}/ con otra sala
 

@@ -12,6 +12,7 @@ Cómo correrlos:
 - BusquedaSinTildesTests: ?search= no distingue tildes ni mayúsculas (J5, CA-01.2).
 - MovimientoTests: un movimiento cambia las cantidades del recurso (J5, HU-02, HU-14).
 - CambioUbicacionTests: al cambiar la ubicación queda en el historial con su motivo (HU-11).
+- AjusteInventarioTests: el encargado corrige las cantidades a lo que contó (EVA3, HU-06).
 """
 from django.contrib.auth.models import User
 from rest_framework import status
@@ -295,6 +296,91 @@ class MovimientoTests(APITestCase):
         self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(self.cantidades(self.guantes)['disponible'], 10)
         self.assertEqual(Movimiento.objects.count(), 0)
+
+
+class AjusteInventarioTests(APITestCase):
+    """POST /api/movimientos/ con tipo "ajuste": fija las 5 cantidades y queda en el historial.
+
+    Lo usa el encargado al revisar el inventario real (botón "Editar" del front, EVA3).
+    """
+
+    URL = '/api/movimientos/'
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.encargado = crear_usuario('encargado@prueba.cl', Perfil.ENCARGADO)
+        cls.docente = crear_usuario('docente@prueba.cl', Perfil.DOCENTE)
+        sala = Sala.objects.create(torre=Torre.objects.create(letra='B'), numero='307')
+        insumos = Categoria.objects.create(nombre='Insumo', descripcion='Material que se gasta')
+        cls.guantes = Recurso.objects.create(nombre='Guantes de nitrilo', categoria=insumos, sala=sala,
+                                             bodega='Bodega 1', mueble='Mueble 1', cantidad_disponible=10)
+        instrumentos = Categoria.objects.create(nombre='Instrumento', descripcion='Instrumentos de medición',
+                                                usa_numero_serie=True)
+        cls.multimetro = Recurso.objects.create(nombre='Multímetro', categoria=instrumentos, sala=sala,
+                                                bodega='Bodega 1', mueble='Mueble 2')
+        Unidad.objects.create(recurso=cls.multimetro, numero='FLK-0001')
+
+    def setUp(self):
+        self.client.force_authenticate(self.encargado)
+
+    def ajuste(self, recurso, disponible, danado, motivo='Conteo de diciembre'):
+        """Cuerpo de un ajuste: las cantidades que no se indican quedan en 0."""
+        return {
+            'tipo': 'ajuste', 'recurso': recurso.id, 'motivo': motivo,
+            'cantidad_disponible': disponible, 'cantidad_en_uso': 0, 'cantidad_danado': danado,
+            'cantidad_en_mantencion': 0, 'cantidad_dado_de_baja': 0,
+        }
+
+    def test_ajuste_fija_las_cantidades_y_queda_en_el_historial(self):
+        """Había 10 disponibles; se contaron 8 buenos y 1 dañado."""
+        respuesta = self.client.post(self.URL, self.ajuste(self.guantes, 8, 1))
+
+        self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
+        cantidades = self.client.get(f'/api/recursos/{self.guantes.id}/').data['cantidades']
+        self.assertEqual(cantidades['disponible'], 8)
+        self.assertEqual(cantidades['danado'], 1)
+        movimiento = Movimiento.objects.get()
+        self.assertEqual(movimiento.tipo, 'ajuste')
+        self.assertEqual(movimiento.usuario, self.encargado)
+        self.assertEqual(movimiento.cantidad, 9)  # el total nuevo
+        self.assertEqual(movimiento.valor_anterior, '10 disp. · 0 en uso · 0 dañ. · 0 mant. · 0 baja')
+        self.assertEqual(movimiento.valor_nuevo, '8 disp. · 0 en uso · 1 dañ. · 0 mant. · 0 baja')
+        self.assertEqual(respuesta.data['tipo_texto'], 'Ajuste de inventario')
+
+    def test_sin_motivo_da_400_y_no_cambia_nada(self):
+        respuesta = self.client.post(self.URL, self.ajuste(self.guantes, 8, 1, motivo=''))
+
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+        self.guantes.refresh_from_db()
+        self.assertEqual(self.guantes.cantidad_disponible, 10)
+        self.assertEqual(Movimiento.objects.count(), 0)
+
+    def test_si_falta_una_cantidad_da_400(self):
+        cuerpo = self.ajuste(self.guantes, 8, 1)
+        del cuerpo['cantidad_en_uso']
+
+        respuesta = self.client.post(self.URL, cuerpo)
+
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_cantidades_iguales_a_las_actuales_da_400(self):
+        respuesta = self.client.post(self.URL, self.ajuste(self.guantes, 10, 0))
+
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Movimiento.objects.count(), 0)
+
+    def test_recurso_con_numero_de_serie_no_se_ajusta_400(self):
+        """En los instrumentos se cambia el estado de cada unidad, no las cantidades."""
+        respuesta = self.client.post(self.URL, self.ajuste(self.multimetro, 3, 0))
+
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_docente_no_puede_ajustar_403(self):
+        self.client.force_authenticate(self.docente)
+
+        respuesta = self.client.post(self.URL, self.ajuste(self.guantes, 8, 1))
+
+        self.assertEqual(respuesta.status_code, status.HTTP_403_FORBIDDEN)
 
 
 class CambioUbicacionTests(APITestCase):
