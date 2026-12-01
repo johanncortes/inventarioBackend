@@ -14,7 +14,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from . import movimientos
-from .models import DISPONIBLE, Categoria, Movimiento, Recurso, Sala, Torre, Unidad
+from .models import DISPONIBLE, ESTADOS, Categoria, Movimiento, Recurso, Sala, Torre, Unidad
 
 
 class CategoriaSerializer(serializers.ModelSerializer):
@@ -23,6 +23,22 @@ class CategoriaSerializer(serializers.ModelSerializer):
     class Meta:
         model = Categoria
         fields = ['id', 'nombre', 'descripcion', 'usa_stock_minimo', 'usa_numero_serie']
+
+    def validate_nombre(self, valor):
+        """El nombre no se repite aunque cambien las mayúsculas ("Insumo" = "INSUMO").
+
+        unique=True del modelo solo impide nombres exactamente iguales, porque
+        PostgreSQL distingue mayúsculas. __iexact compara sin distinguirlas
+        (con MySQL no hacía falta: su collation ya las ignoraba).
+        """
+        nombre = valor.strip()
+        repetidas = Categoria.objects.filter(nombre__iexact=nombre)
+        # Al editar, la categoría no choca consigo misma.
+        if self.instance is not None:
+            repetidas = repetidas.exclude(pk=self.instance.pk)
+        if repetidas.exists():
+            raise serializers.ValidationError(f'La categoría "{nombre}" ya existe.')
+        return nombre
 
 
 class TorreSerializer(serializers.ModelSerializer):
@@ -116,8 +132,9 @@ class UnidadSerializer(serializers.ModelSerializer):
     def validate(self, datos):
         """Revisa el estado y que el número no se repita dentro del mismo recurso (CA-12.2).
 
-        MySQL compara sin importar mayúsculas (utf8mb4_unicode_ci), así que
-        "abc-1" y "ABC-1" cuentan como repetidos, igual que en el front.
+        __iexact compara sin importar mayúsculas, así que "abc-1" y "ABC-1"
+        cuentan como repetidos, igual que en el front. (PostgreSQL distingue
+        mayúsculas; con MySQL no hacía falta porque su collation las ignoraba).
         """
         # El estado se elige al CREAR la unidad. Después solo cambia con un movimiento,
         # para que cada cambio quede en el historial (HU-06). Si llega el mismo estado
@@ -137,7 +154,7 @@ class UnidadSerializer(serializers.ModelSerializer):
             if numero is None:
                 numero = self.instance.numero
 
-        repetidas = Unidad.objects.filter(recurso=recurso, numero=numero)
+        repetidas = Unidad.objects.filter(recurso=recurso, numero__iexact=numero)
         if self.instance is not None:
             repetidas = repetidas.exclude(pk=self.instance.pk)
         if repetidas.exists():
@@ -241,6 +258,9 @@ class MovimientoSerializer(serializers.ModelSerializer):
     - salida: recurso, subtipo (dano_reparable/dano_irreparable), motivo y
         · equipos/instrumentos: unidad
         · insumos/reactivos: estado_anterior y cantidad
+    - ajuste (solo insumos/reactivos): recurso, motivo y las 5 cantidades reales
+        (cantidad_disponible, cantidad_en_uso, cantidad_danado, cantidad_en_mantencion,
+        cantidad_dado_de_baja)
     """
 
     # Textos para mostrar en la tabla del historial (solo lectura).
@@ -253,11 +273,21 @@ class MovimientoSerializer(serializers.ModelSerializer):
     # No es un campo del modelo: sirve para crear la unidad que entra (equipos e instrumentos).
     numero_unidad_nueva = serializers.CharField(write_only=True, required=False, default='')
 
+    # Cantidades reales de un ajuste (write_only, no son campos del Movimiento):
+    # aplicar_movimiento() las copia al recurso. min_value=0: no se aceptan negativos.
+    cantidad_disponible = serializers.IntegerField(write_only=True, required=False, min_value=0)
+    cantidad_en_uso = serializers.IntegerField(write_only=True, required=False, min_value=0)
+    cantidad_danado = serializers.IntegerField(write_only=True, required=False, min_value=0)
+    cantidad_en_mantencion = serializers.IntegerField(write_only=True, required=False, min_value=0)
+    cantidad_dado_de_baja = serializers.IntegerField(write_only=True, required=False, min_value=0)
+
     class Meta:
         model = Movimiento
         fields = [
             'id', 'tipo', 'tipo_texto', 'subtipo',
             'recurso', 'recurso_nombre', 'unidad', 'unidad_numero', 'numero_unidad_nueva',
+            'cantidad_disponible', 'cantidad_en_uso', 'cantidad_danado',
+            'cantidad_en_mantencion', 'cantidad_dado_de_baja',
             'estado_anterior', 'estado_nuevo', 'cantidad', 'motivo',
             'valor_anterior', 'valor_nuevo',
             'fecha', 'fecha_movimiento', 'usuario', 'usuario_nombre',
@@ -289,11 +319,26 @@ class MovimientoSerializer(serializers.ModelSerializer):
 
         # Los cambios de ubicación y las altas no se mandan a mano: los registra el
         # sistema al editar o crear el recurso (J16).
-        if tipo not in [Movimiento.CAMBIO_ESTADO, Movimiento.ENTRADA, Movimiento.SALIDA]:
+        if tipo not in [Movimiento.CAMBIO_ESTADO, Movimiento.ENTRADA, Movimiento.SALIDA, Movimiento.AJUSTE]:
             raise serializers.ValidationError(
-                {'tipo': 'Aquí solo se registran cambios de estado, entradas y salidas. '
+                {'tipo': 'Aquí solo se registran cambios de estado, entradas, salidas y ajustes. '
                          'El cambio de ubicación se hace editando el recurso.'}
             )
+
+        # Ajuste de inventario: se valida y se completa aparte, porque no mueve
+        # unidades de un estado a otro sino que fija las 5 cantidades.
+        if tipo == Movimiento.AJUSTE:
+            cantidades_nuevas = self.leer_cantidades_ajuste(datos)
+            error = movimientos.validar_ajuste(recurso, cantidades_nuevas, motivo)
+            if error != '':
+                raise serializers.ValidationError(error)
+            datos['cantidades_nuevas'] = cantidades_nuevas
+            datos['unidad'] = None
+            datos['estado_anterior'] = ''
+            datos['estado_nuevo'] = ''
+            datos['subtipo'] = ''
+            datos['numero_unidad_nueva'] = ''
+            return datos
 
         # La unidad elegida tiene que ser de ESE recurso.
         if unidad is not None and unidad.recurso_id != recurso.id:
@@ -330,6 +375,19 @@ class MovimientoSerializer(serializers.ModelSerializer):
         datos['numero_unidad_nueva'] = numero_unidad_nueva
         return datos
 
+    def leer_cantidades_ajuste(self, datos):
+        """Junta las 5 cantidades de un ajuste en un diccionario {'disponible': 12, ...}.
+
+        Devuelve None si falta alguna (en un ajuste se indican todas, aunque sea 0).
+        """
+        cantidades = {}
+        for estado, _texto in ESTADOS:
+            campo = 'cantidad_' + estado
+            if campo not in datos:
+                return None
+            cantidades[estado] = datos[campo]
+        return cantidades
+
     def create(self, datos):
         """Aplica el cambio en el inventario y guarda el registro del historial.
 
@@ -337,8 +395,12 @@ class MovimientoSerializer(serializers.ModelSerializer):
         (ni el cambio del recurso ni el registro). Todo o nada.
         """
         numero_unidad_nueva = datos.pop('numero_unidad_nueva', '')
+        cantidades_nuevas = datos.pop('cantidades_nuevas', None)
+        # Las 5 cantidades no son campos del Movimiento: se sacan antes de crearlo.
+        for estado, _texto in ESTADOS:
+            datos.pop('cantidad_' + estado, None)
         with transaction.atomic():
             movimiento = Movimiento(**datos)
-            movimientos.aplicar_movimiento(movimiento, numero_unidad_nueva)
+            movimientos.aplicar_movimiento(movimiento, numero_unidad_nueva, cantidades_nuevas)
             movimiento.save()
         return movimiento

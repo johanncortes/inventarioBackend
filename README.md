@@ -1,6 +1,6 @@
-# SGIL — API REST (EVA2)
+# SGIL — API REST (EVA2 + EVA3)
 
-Backend del **Sistema de Gestión de Inventario de Laboratorios (SGIL)** del Departamento de Ciencias Básicas, hecho con **Django 4.2 + Django REST Framework 3.16 + MySQL**.
+Backend del **Sistema de Gestión de Inventario de Laboratorios (SGIL)** del Departamento de Ciencias Básicas, hecho con **Django 4.2 + Django REST Framework 3.16 + PostgreSQL** (en la EVA2 era MySQL; desde la EVA3 es PostgreSQL en local y en producción).
 
 Es el backend del mismo sistema de la EVA1. En esta etapa **no se conecta el frontend** (eso es la Unidad IV): todo se usa y se demuestra desde la **API navegable de DRF**, en el navegador.
 
@@ -12,34 +12,46 @@ Programación de Aplicaciones — Unidad III · Equipo: Johann Cortés, Martín 
 | Martín | Reservas | `reservas/` |
 | Diego | Incidencias y alertas | `incidencias/` |
 
-El plan completo está en [docs/plan-eva2-backend.md](docs/plan-eva2-backend.md).
+Los planes están en [docs/plan-eva2-backend.md](docs/plan-eva2-backend.md) y [docs/plan-eva3.md](docs/plan-eva3.md).
 
 ---
 
 ## 1. Requisitos
 
 - **Python 3.11 o 3.12**. Django 4.2 no es compatible oficialmente con Python 3.13: si tienes la 3.13, instala también la 3.11 desde python.org.
-- **MySQL Community Server 8** + **MySQL Workbench**. En Windows, instálalos con el *MySQL Installer*; anota la contraseña de `root` y deja el servicio **MySQL80** con inicio automático.
+- **PostgreSQL 16 o superior**:
+  - **macOS:** [Postgres.app](https://postgresapp.com/). Ábrelo, presiona *Initialize* y agrega sus comandos a la terminal (una sola vez):
+    `sudo mkdir -p /etc/paths.d && echo /Applications/Postgres.app/Contents/Versions/latest/bin | sudo tee /etc/paths.d/postgresapp`
+  - **Windows:** el instalador oficial de [postgresql.org](https://www.postgresql.org/download/windows/) (trae **pgAdmin** y **SQL Shell (psql)**). Anota la contraseña del usuario `postgres` y deja el puerto `5432`.
 - Git / GitHub Desktop.
 
-Funciona igual en **Windows y macOS**: el driver de MySQL es PyMySQL (no hay que compilar nada).
+Funciona igual en **Windows y macOS**: el driver es `psycopg[binary]`, que ya viene compilado (no hay que instalar nada más).
 
 ## 2. Instalación
 
 ### 2.1 Crear la base de datos (una sola vez, y cada vez que quieras dejarla limpia)
 
-1. Abre MySQL Workbench y conéctate como `root`.
-   - En la versión nueva de Workbench, si no aparece ninguna conexión, créala con el **+** junto a *Database Connections*: Host `127.0.0.1`, Port `3306`, User `root`.
-2. Abre [bd/crear_bd.sql](bd/crear_bd.sql) (o copia su contenido en el editor) y ejecútalo con el **rayo ⚡**.
-3. Crea la base `sgil_db` y el usuario `sgil` / `sgil123` que usa Django.
+El script [bd/crear_bd.sql](bd/crear_bd.sql) crea la base `sgil_db` y el usuario `sgil` / `sgil123` que usa Django. Se ejecuta con **psql** (no con el Query Tool de pgAdmin, porque ahí `DROP DATABASE` falla si va junto a otras instrucciones).
+
+**macOS** (terminal, dentro de la carpeta del repo):
+
+```bash
+psql -U postgres -f bd/crear_bd.sql
+```
+
+Si dice `role "postgres" does not exist`, usa `psql -d postgres -f bd/crear_bd.sql` (Postgres.app crea un superusuario con tu nombre de usuario).
+
+**Windows:** abre **SQL Shell (psql)** desde el menú Inicio, presiona Enter en todo hasta la contraseña de `postgres` y escribe (con `/`, no `\`):
+
+```
+\i 'C:/ruta/al/repo/bd/crear_bd.sql'
+```
 
 > ⚠️ El script **borra** la base `sgil_db` si ya existía. Úsalo también para dejarla limpia antes de la demo.
 
-Alternativa por terminal (Windows):
+Para ver las tablas puedes usar **pgAdmin** (Windows) o **Postico** / pgAdmin (macOS): servidor `localhost`, puerto `5432`, usuario `sgil`, contraseña `sgil123`, base `sgil_db`.
 
-```powershell
-& "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" -u root -p -e "source bd/crear_bd.sql"
-```
+**Variables de entorno:** en local no hay que configurar nada, `settings.py` trae valores por defecto. En producción (Render) se definen las de [.env.example](.env.example): `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, `DATABASE_URL` y `CORS_ALLOWED_ORIGINS` (la URL del front en Vercel; en local se permite `http://localhost:5173`, el de Vite).
 
 ### 2.2 Levantar el proyecto
 
@@ -49,7 +61,7 @@ Alternativa por terminal (Windows):
 py -3.11 -m venv venv                 # crea el entorno virtual con Python 3.11
 venv\Scripts\activate                 # debe aparecer (venv) al inicio de la línea
 pip install -r requirements.txt
-python manage.py migrate              # crea las tablas en MySQL
+python manage.py migrate              # crea las tablas en PostgreSQL
 python manage.py loaddata usuarios inventario reservas incidencias
 python manage.py createsuperuser      # opcional, solo para entrar a /admin/
 python manage.py runserver
@@ -71,9 +83,10 @@ Después abre **http://127.0.0.1:8000/api/** e inicia sesión con **Log in** (ar
 |---|---|
 | `venv\Scripts\activate` da error de "ejecución de scripts deshabilitada" | Una sola vez: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` y volver a activar |
 | `python` abre la Microsoft Store | Usar `py` en vez de `python`, o desactivar los "alias de ejecución de aplicaciones" de Python en Configuración de Windows |
-| `Can't connect to MySQL server on 'localhost'` | El servicio no está corriendo: `services.msc` → **MySQL80** → Iniciar |
-| `Access denied for user 'sgil'@'localhost'` | Falta ejecutar `bd/crear_bd.sql` |
-| `cryptography is required for sha256_password or caching_sha2_password` | Falta `cryptography` en el venv: `pip install -r requirements.txt` con el venv activado |
+| `connection refused` / `Is the server running on host "localhost"` | PostgreSQL no está corriendo. Windows: `services.msc` → **postgresql-x64-16** → Iniciar. macOS: abrir Postgres.app y presionar *Start* |
+| `password authentication failed for user "sgil"` o `database "sgil_db" does not exist` | Falta ejecutar `bd/crear_bd.sql` |
+| `No module named 'psycopg'` o `'dj_database_url'` | `pip install -r requirements.txt` con el venv activado |
+| `psql` no se reconoce como comando | macOS: falta el paso de `/etc/paths.d` de la sección 1. Windows: usa **SQL Shell (psql)** del menú Inicio |
 | VS Code no reconoce Django (subrayado amarillo) | `Ctrl+Shift+P` → *Python: Select Interpreter* → el de `venv` |
 | `loaddata` da error de clave duplicada | La base ya tenía datos: ejecuta de nuevo `bd/crear_bd.sql` → `migrate` → `loaddata` |
 
@@ -140,6 +153,7 @@ Reglas: el correo no se repite (CA-15.2); un usuario desactivado no puede inicia
 | GET, POST | `/api/torres/` | Torres (una letra: B, C…) |
 | GET, POST | `/api/salas/` | Salas; el código (`B307`) se arma solo. Filtro `?torre=` |
 | GET, POST | `/api/recursos/` | Inventario (HU-01, HU-11, HU-12, HU-13) |
+| POST | `/api/recursos/importar/` | Carga masiva desde el Excel, por tandas (HU-16). Solo encargado |
 | GET, POST | `/api/unidades/` | Unidades con número de serie. Filtros `?recurso=` y `?estado=` |
 | GET, POST | `/api/movimientos/` | Historial (HU-06) y registro de cambios de estado, entradas y salidas (HU-02, HU-14) |
 
@@ -167,7 +181,7 @@ Cada uno tiene además `/{id}/` para ver (GET), editar (PUT/PATCH) y eliminar (D
 | `entrada` | `recurso`, `subtipo` (`adquisicion`, `prestamo`, `reposicion`), `fecha_movimiento` + (`numero_unidad_nueva` o `cantidad`) | Agrega unidades en "disponible" |
 | `salida` | `recurso`, `subtipo` (`dano_reparable` → mantención, `dano_irreparable` → dado de baja), `motivo` + (`unidad` o `estado_anterior` y `cantidad`) | Saca unidades por daño |
 
-Al cambiar la sala, la bodega o el mueble de un recurso (`PATCH /api/recursos/{id}/`), el **cambio de ubicación queda solo en el historial** (CA-11.3).
+Al cambiar la sala, la bodega o el mueble de un recurso (`PATCH /api/recursos/{id}/`), el **cambio de ubicación queda solo en el historial** (CA-11.3). Se puede mandar además un `"motivo"` (opcional), que queda escrito en ese registro.
 
 Reglas que valida la API:
 - La fecha de adquisición no puede ser futura (CA-13.1).
@@ -177,7 +191,40 @@ Reglas que valida la API:
 - Las cantidades y el estado de las unidades **solo cambian con un movimiento**, para que todo quede en el historial.
 - No se puede eliminar una categoría, sala o torre que todavía tiene recursos o salas (responde 400 con el motivo).
 
-**Carga desde Excel:** el front lee el Excel y hace un `POST /api/recursos/` por cada fila.
+**Carga masiva desde Excel** (`POST /api/recursos/importar/`, solo encargado, HU-16):
+
+El front lee y revisa la planilla, crea las categorías, torres y salas que falten y después manda los recursos **por tandas de 9** (máximo 50 por petición). Cada recurso lleva los mismos campos de `POST /api/recursos/` (con los **id** de `categoria` y `sala`), más:
+
+| Campo extra | Obligatorio | Qué es |
+|---|---|---|
+| `unidades` | No | Lista de n° de serie (equipos e instrumentos). Cada una se crea en estado *disponible*. No se pueden repetir dentro del recurso (sin importar mayúsculas) |
+| `fila` | No | N° de fila del Excel. Si viene, los errores se informan con ese número |
+
+Los recursos sin n° de serie (insumos, reactivos…) usan `cantidad_disponible` en vez de `unidades`.
+
+```json
+{
+  "recursos": [
+    {"fila": 5, "nombre": "Balanza digital", "categoria": 7, "sala": 1, "bodega": "Sala", "mueble": "Sin mueble",
+     "marca": "Ohaus", "unidades": ["BAL-01", "BAL-02"]},
+    {"fila": 6, "nombre": "Juego de pesas", "categoria": 7, "sala": 1, "bodega": "Sala", "mueble": "Sin mueble",
+     "cantidad_disponible": 4}
+  ]
+}
+```
+
+Respuestas:
+
+- **201** → `{"recursos_creados": 2, "unidades_creadas": 2, "ids": [15, 16]}` (los `id` de los recursos nuevos, en el orden de las filas)
+- **400** → la tanda **no se guarda entera** (ni las filas buenas), dentro de `transaction.atomic()`:
+  ```json
+  {"detail": "No se guardó ningún recurso. Corrige las filas con errores y vuelve a enviar la tanda.",
+   "errores": [{"fila": 9, "errores": {"nombre": ["Este campo no puede estar en blanco."],
+                                       "unidades": ["El número \"x-1\" está repetido en este recurso."]}}]}
+  ```
+- **403** → docente, departamento o sin sesión.
+
+La lógica está en [inventario/importacion.py](inventario/importacion.py) y los tests en [inventario/tests.py](inventario/tests.py) (`python manage.py test inventario.tests.ImportarRecursosTests`).
 
 <!-- ===== Reservas (Martín) ===== -->
 ### 5.3 Reservas (Martín)
@@ -249,13 +296,17 @@ Endpoints para la gestión y auditoría de incidencias (HU-04, HU-10) y panel di
 ```
 ├── manage.py
 ├── requirements.txt
-├── bd/crear_bd.sql           # crea la base y el usuario de MySQL
-├── docs/plan-eva2-backend.md # plan del equipo
+├── .env.example              # variables de entorno para producción (Render)
+├── build.sh                  # lo que ejecuta Render al desplegar (pip, collectstatic, migrate)
+├── bd/crear_bd.sql           # crea la base y el usuario de PostgreSQL
+├── docs/plan-eva2-backend.md # plan del equipo (EVA2)
+├── docs/plan-eva3.md         # plan del equipo (EVA3)
 ├── sgil/                     # configuración: settings.py, urls.py, raiz.py (página /api/)
 ├── usuarios/                 # Perfil (rol), permisos por rol, CRUD de usuarios, /yo/
 ├── inventario/               # categorías, torres, salas, recursos, unidades e historial
 │   ├── ubicacion.py          #   arma el código de ubicación "B307-B1-M2"
-│   └── movimientos.py        #   reglas de cambio de estado, entradas y salidas
+│   ├── movimientos.py        #   reglas de cambio de estado, entradas y salidas
+│   └── importacion.py        #   carga masiva del Excel (/api/recursos/importar/)
 ├── reservas/                 # Martín
 └── incidencias/              # Diego
 ```
@@ -276,6 +327,76 @@ Torre ──< Sala ──< Recurso >── Categoria
 ```powershell
 python manage.py check                       # sin errores
 python manage.py makemigrations --check      # no debe quedar nada sin migrar
+python manage.py test                        # todos los tests en verde
 ```
 
 Para probar en una base limpia: `bd/crear_bd.sql` → `migrate` → `loaddata`.
+
+La lista de todos los tests, con el comando para correr cada uno solo, está en [docs/pruebas.md](docs/pruebas.md).
+
+---
+
+## 8. Despliegue en Render
+
+El back se publica en **Render** (gratis): un *Web Service* con gunicorn más una base **PostgreSQL** gestionada. El front va en Vercel y llama a la URL pública de Render.
+
+### 8.1 Crear la base de datos
+
+1. En [dashboard.render.com](https://dashboard.render.com): **New → Postgres**, plan **Free**, región **Oregon** (la misma del Web Service).
+2. Cuando esté lista, en **Connections** copia:
+   - **Internal Database URL** → para el Web Service (va por la red interna de Render).
+   - **External Database URL** → para cargar los fixtures desde tu computador (sección 8.4).
+3. Revisa en el panel **cuándo vence** la base gratuita. Si vence antes de la EVA3, usa [Neon](https://neon.tech) (Postgres gratis) y pon su URL en `DATABASE_URL`.
+
+### 8.2 Crear el Web Service
+
+**New → Web Service** → conectar el repo de GitHub, rama `main`, runtime **Python 3**, plan **Free**.
+
+| Campo | Valor |
+|---|---|
+| Build Command | `./build.sh` |
+| Start Command | `gunicorn sgil.wsgi` |
+
+[build.sh](build.sh) hace `pip install -r requirements.txt`, `collectstatic --noinput` y `migrate`. Cada push a `main` vuelve a desplegar solo.
+
+### 8.3 Variables de entorno
+
+En el Web Service → **Environment**. Son las de [.env.example](.env.example), más la versión de Python:
+
+| Variable | Valor | Para qué |
+|---|---|---|
+| `PYTHON_VERSION` | `3.11.11` | Django 4.2 no es compatible oficialmente con la 3.13, que es la que Render usa por defecto |
+| `SECRET_KEY` | una clave larga y aleatoria (botón **Generate**) | Firma sesiones y tokens CSRF. Nunca la de `settings.py` |
+| `DEBUG` | `False` | Que un error no muestre el código. Activa también las cookies seguras |
+| `ALLOWED_HOSTS` | `sgil-api.onrender.com` | El dominio del back, sin `https://` |
+| `DATABASE_URL` | la **Internal Database URL** | La base de Render |
+| `CORS_ALLOWED_ORIGINS` | `https://sgil.vercel.app` | La URL del front en Vercel, sin `/` final |
+| `CSRF_TRUSTED_ORIGINS` | `https://sgil-api.onrender.com` | El botón **Log in** de la API navegable y `/admin/` en https |
+
+(Cambia `sgil-api` y `sgil` por los nombres reales de los servicios.)
+
+### 8.4 Cargar los datos de prueba (una sola vez)
+
+Después del primer despliegue (que ya corrió `migrate`), desde tu computador, con el venv activado y apuntando a la base de Render con la **External Database URL**:
+
+**macOS:**
+
+```bash
+DATABASE_URL="<External Database URL>" python manage.py loaddata usuarios inventario reservas incidencias
+```
+
+**Windows (PowerShell):**
+
+```powershell
+$env:DATABASE_URL="<External Database URL>"
+python manage.py loaddata usuarios inventario reservas incidencias
+Remove-Item Env:DATABASE_URL     # vuelve a usar la base local
+```
+
+> ⚠️ Hazlo **una sola vez**: si se repite da error de clave duplicada. Después, **cambia la contraseña del encargado** (`PATCH /api/usuarios/{id}/` con `contrasena`), porque `prueba123` está en el README. El resto del inventario se carga con la importación del Excel desde la URL pública del front.
+
+### 8.5 Probar
+
+- Abre `https://sgil-api.onrender.com/api/`: debe verse la API navegable **con sus estilos** (los sirve WhiteNoise) y el **Log in** debe funcionar.
+- El plan gratuito **se duerme** tras 15 minutos sin uso: la primera petición tarda unos 50 segundos. Abre la URL unos minutos antes de la demo.
+- Si el despliegue falla, revisa **Logs** en Render: el paso de `build.sh` que falló aparece al final.

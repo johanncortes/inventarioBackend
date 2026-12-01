@@ -1,0 +1,7 @@
+# Dependencias para las pruebas de carga (Locust).
+# Se instalan SOLO en el entorno de pruebas de carga, NO en el server de producción.
+# Pasos:
+#   pip install -r carga/requirements.txt
+#   locust -f carga/locustfile.py
+
+locust==2.32.3

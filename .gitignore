@@ -21,3 +21,6 @@ media/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Resultados de pruebas de carga (Locust) — solo se suben los escenarios, no los CSV
+carga/resultados/

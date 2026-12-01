@@ -8,16 +8,24 @@ las URLs (inventario/urls.py, J9).
 
 Permisos (RF-08, RNF-05): todos los roles leen, solo el encargado crea,
 edita y borra → EsEncargadoOSoloLectura (usuarios/permisos.py).
+
+ImportarRecursosView (EVA3 J4) es un APIView y no un ViewSet porque no es un
+CRUD: recibe una tanda de recursos de la planilla Excel y los crea todos juntos (HU-16).
 """
 from django.db import transaction
 from django.db.models import Q
 from django.db.models.deletion import ProtectedError
+from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import status, viewsets
 from rest_framework.exceptions import ValidationError
+from rest_framework.filters import OrderingFilter
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from usuarios.permisos import EsEncargadoODepartamento, EsEncargadoOSoloLectura
+from sgil.busqueda import BuscadorSinTildes
+from usuarios.permisos import EsEncargado, EsEncargadoODepartamento, EsEncargadoOSoloLectura
 
+from . import importacion
 from .models import ESTADOS, Categoria, Movimiento, Recurso, Sala, Torre, Unidad
 from .serializers import (
     CategoriaSerializer,
@@ -47,7 +55,10 @@ class CategoriaViewSet(viewsets.ModelViewSet):
     queryset = Categoria.objects.all()
     serializer_class = CategoriaSerializer
     permission_classes = [EsEncargadoOSoloLectura]
-    search_fields = ['nombre', 'descripcion']
+    # Los mismos filtros de settings.py, pero con el buscador que ignora tildes
+    # (sgil/busqueda.py). "__unaccent" le quita las tildes a la columna en PostgreSQL.
+    filter_backends = [DjangoFilterBackend, BuscadorSinTildes, OrderingFilter]
+    search_fields = ['nombre__unaccent', 'descripcion__unaccent']   # ?search=instalacion
     ordering_fields = ['nombre']
 
     def destroy(self, request, *args, **kwargs):
@@ -109,9 +120,11 @@ class RecursoViewSet(viewsets.ModelViewSet):
 
     # Buscador (?search=multimetro): busca el texto dentro de estos campos.
     # unidades__numero también encuentra un recurso por el n° de serie de una de sus unidades.
-    # MySQL compara sin importar mayúsculas ni tildes (collation utf8mb4_unicode_ci),
-    # igual que el buscador del front.
-    search_fields = ['nombre', 'marca', 'numero_serie', 'unidades__numero']
+    # Busca sin importar mayúsculas ni tildes, igual que el buscador del front (CA-01.2):
+    # "__unaccent" le quita las tildes a la columna (PostgreSQL) y BuscadorSinTildes
+    # se las quita al texto buscado (ver sgil/busqueda.py).
+    filter_backends = [DjangoFilterBackend, BuscadorSinTildes, OrderingFilter]
+    search_fields = ['nombre__unaccent', 'marca__unaccent', 'numero_serie__unaccent', 'unidades__numero__unaccent']
 
     # Orden (?ordering=-fecha_adquisicion: el "-" invierte el orden, más nuevos primero).
     ordering_fields = ['nombre', 'fecha_adquisicion', 'codigo_ubicacion']
@@ -146,8 +159,14 @@ class RecursoViewSet(viewsets.ModelViewSet):
         perform_update se ejecuta al editar (PUT o PATCH). Se compara el código de
         ubicación de antes y de después: si es distinto, se crea un Movimiento
         de tipo "cambio_ubicacion" con las dos ubicaciones.
+
+        "motivo" no es un campo del recurso: es opcional y solo se guarda en el
+        historial (ej: "Se trasladó al laboratorio nuevo"). Se lee a mano de request.data.
         """
         ubicacion_anterior = serializer.instance.codigo_ubicacion
+        motivo = self.request.data.get('motivo', '')
+        if not isinstance(motivo, str):
+            motivo = ''
 
         # transaction.atomic(): el recurso y su movimiento se guardan juntos o no se guarda ninguno.
         with transaction.atomic():
@@ -159,6 +178,7 @@ class RecursoViewSet(viewsets.ModelViewSet):
                     usuario=self.request.user,
                     valor_anterior=ubicacion_anterior,
                     valor_nuevo=recurso.codigo_ubicacion,
+                    motivo=motivo.strip(),
                 )
 
     def destroy(self, request, *args, **kwargs):
@@ -209,3 +229,32 @@ class MovimientoViewSet(viewsets.ModelViewSet):
         escribe en el formulario (no se puede registrar a nombre de otro).
         """
         serializer.save(usuario=self.request.user)
+
+
+class ImportarRecursosView(APIView):
+    """POST /api/recursos/importar/: crea una tanda de recursos de la planilla Excel (HU-16).
+
+    Recibe {"recursos": [...]} (formato en el README, sección 5.2). La lógica está en
+    inventario/importacion.py; la vista solo lee la petición y arma la respuesta.
+    - 201 con cuántos recursos y unidades creó.
+    - 400 con los errores de cada fila; en ese caso NO se guarda ningún recurso.
+    Solo el encargado (EsEncargado): los demás roles reciben 403.
+    """
+
+    permission_classes = [EsEncargado]
+
+    def post(self, request):
+        # request.data es el JSON ya convertido a Python. Si no es un objeto
+        # {"recursos": [...]}, filas queda en None e importar_recursos responde el error.
+        filas = None
+        if isinstance(request.data, dict):
+            filas = request.data.get('recursos')
+        resultado, errores = importacion.importar_recursos(filas)
+
+        if errores:
+            return Response(
+                {'detail': 'No se guardó ningún recurso. Corrige las filas con errores y vuelve a enviar la tanda.',
+                 'errores': errores},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(resultado, status=status.HTTP_201_CREATED)
