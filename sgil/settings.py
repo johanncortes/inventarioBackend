@@ -261,5 +261,8 @@ REST_FRAMEWORK = {
     ],
     # Paginación por número de página (?page=2).
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
-    'PAGE_SIZE': 9,  # igual que el inventario del front (CA-01.3)
+    # Igual que el inventario del front. Eran 9 (CA-01.3, grilla de 3x3); desde la EVA3
+    # son 12, porque con los ~150 recursos de la planilla 9 por página quedaba corto
+    # y 12 se reparte parejo en grillas de 3 o 4 columnas.
+    'PAGE_SIZE': 12,
 }
