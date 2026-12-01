@@ -41,7 +41,7 @@ La demo se hace **desde la URL pública**, no desde localhost. Los tests se corr
 
 `/api/token/`, `/api/usuarios/yo/`, `/api/usuarios/`, `/api/categorias/`, `/api/torres/`, `/api/salas/`, `/api/recursos/`, `/api/unidades/`, `/api/movimientos/`, `/api/reservas/`, `/api/disponibilidad/`, `/api/incidencias/`, `/api/alertas/` y el nuevo `/api/recursos/importar/`.
 
-Paginación: el back entrega páginas de 9. Los `cargar*()` del front siguen el campo `next` hasta traer todo, porque el front filtra y pagina en memoria.
+Paginación: el back entrega páginas de 12 (eran 9 hasta la EVA3). Los `cargar*()` del front siguen el campo `next` hasta traer todo, porque el front filtra y pagina en memoria.
 
 ## 4. Carga masiva del Excel (`InventarioIng2026LabB206.xlsx`)
 
