@@ -108,8 +108,22 @@ export SGIL_SALA_ID="1"
 
 ### Opción A — Interfaz web (recomendada para la presentación)
 
-1. Lanza Locust indicando la clase al final (ejemplo con `UsuarioMixto`):
+1. Lanza Locust copiando y pegando en PowerShell el comando del escenario que pida el docente:
+
    ```powershell
+   # C1 — Ver inventario (Docente)
+   python -m locust -f carga/locustfile.py --host=https://inventariobackend-0hjz.onrender.com UsuarioVerInventario
+
+   # C2 — Consultar disponibilidad (Docente)
+   python -m locust -f carga/locustfile.py --host=https://inventariobackend-0hjz.onrender.com UsuarioDisponibilidad
+
+   # C3 — Crear y cancelar reserva (Docente)
+   python -m locust -f carga/locustfile.py --host=https://inventariobackend-0hjz.onrender.com UsuarioReservas
+
+   # C4 — Panel de alertas (Encargado)
+   python -m locust -f carga/locustfile.py --host=https://inventariobackend-0hjz.onrender.com UsuarioAlertas
+
+   # C5 — Uso mixto (Docente, el más completo)
    python -m locust -f carga/locustfile.py --host=https://inventariobackend-0hjz.onrender.com UsuarioMixto
    ```
 2. Abre **`http://localhost:8089`** en el navegador.
