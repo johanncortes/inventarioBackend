@@ -1,17 +1,15 @@
-# Cómo ejecutar las pruebas de carga (Locust) — Guía paso a paso
+# Guía completa de presentación — Pruebas de carga (Martín)
 
-Guía rápida para descargar el repositorio y ejecutar en vivo la simulación de carga de **Martín (M5 / M6)** frente al docente usando `carga/locustfile.py`.
+Guía paso a paso para descargar el repositorio mañana y ejecutar **cualquier prueba que pida el docente** en vivo, indicando exactamente **en qué ventana va cada comando**.
 
 ---
 
-## 1. Preparar el entorno (una sola vez en el computador)
+## Paso 1: Descargar el repo e instalar Locust (una sola vez)
 
-### Windows (PowerShell)
-
-Dentro de la carpeta del repositorio (`inventarioBackend`):
+**Dónde va:** en **PowerShell** (dentro de la carpeta `inventarioBackend`).
 
 ```powershell
-# 1. Crear el entorno virtual e instalar Locust
+# 1. Crear entorno virtual e instalar Locust
 python -m venv .venv
 .\.venv\Scripts\activate
 pip install -r carga/requirements.txt
@@ -26,35 +24,24 @@ pip install -r carga/requirements.txt
 
 > [!TIP]
 > **Si Windows bloquea `locust.exe`** ("Una directiva de Control de aplicaciones bloqueó este archivo"):
-> No uses `locust ...`; ejecuta siempre **`python -m locust ...`** (como en los ejemplos de abajo).
+> Usa siempre **`python -m locust ...`** (como en todos los comandos de esta guía).
 
-### macOS / Linux
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r carga/requirements.txt
-```
+*(En **macOS / Linux**, usa `Terminal`: `python3 -m venv .venv`, `source .venv/bin/activate`, `pip install -r carga/requirements.txt`).*
 
 ---
 
-## 2. Despertar Render (2 minutos antes de presentar)
+## Paso 2: Despertar Render (2 minutos antes de presentar)
 
-El backend desplegado en el plan gratuito de Render se duerme por inactividad. Antes de lanzar Locust, abre en tu navegador:
+**Dónde va:** en tu **Navegador** (Chrome / Edge / Safari).
 
-- **`https://inventariobackend-0hjz.onrender.com/api/`**
-
-Espera a que cargue la página de la API navegable (la primera carga puede demorar 30–50 segundos).
+1. Abre **`https://inventariobackend-0hjz.onrender.com/api/`**
+2. Espera a que cargue la API navegable (si estaba dormido tarda 30–50 s).
 
 ---
 
-## 3. Configurar las credenciales por variables de entorno
+## Paso 3: Cargar las credenciales de Render en la terminal
 
-En la misma terminal donde activaste `.venv`:
-
-### Contra Render (`https://inventariobackend-0hjz.onrender.com`)
-
-**PowerShell (Windows):**
+**Dónde va:** en la **misma ventana de PowerShell** donde activaste `(.venv)`.
 
 ```powershell
 $env:SGIL_DOCENTE_USER = "docente@prueba.cl"
@@ -65,95 +52,82 @@ $env:SGIL_RECURSO_ID = "4"
 $env:SGIL_SALA_ID = "1"
 ```
 
-**CMD (Símbolo del sistema):**
-
-```cmd
-.venv\Scripts\activate.bat
-set SGIL_DOCENTE_USER=docente@prueba.cl
-set SGIL_DOCENTE_PASS=<clave_docente_render>
-set SGIL_ENCARGADO_USER=encargado@prueba.cl
-set SGIL_ENCARGADO_PASS=<clave_encargado_render>
-set SGIL_RECURSO_ID=4
-set SGIL_SALA_ID=1
-```
-
-**macOS / Linux:**
-
-```bash
-export SGIL_DOCENTE_USER="docente@prueba.cl"
-export SGIL_DOCENTE_PASS="<clave_docente_render>"
-export SGIL_ENCARGADO_USER="encargado@prueba.cl"
-export SGIL_ENCARGADO_PASS="<clave_encargado_render>"
-export SGIL_RECURSO_ID="4"
-export SGIL_SALA_ID="1"
-```
-
-*(Por seguridad, las claves de Render no se guardan en el repositorio; reemplaza `<clave_...>` por las claves del equipo).*
+*(Reemplaza `<clave_docente_render>` y `<clave_encargado_render>` por las claves reales de Render; no se guardan en Git por seguridad).*
 
 ---
 
-## 4. Elegir el escenario que pida el docente
+## Paso 4: Ejecutar la simulación de carga (lo que pida el docente)
 
-| Escenario | Clase en `locustfile.py` | Qué prueba | Rol |
-|---|---|---|---|
-| **C1** | `UsuarioVerInventario` | `GET /api/recursos/` (listado, `?search=`, `?page=2`) | Docente |
-| **C2** | `UsuarioDisponibilidad` | `GET /api/disponibilidad/` | Docente |
-| **C3** | `UsuarioReservas` | `POST /api/reservas/` + `PATCH` (crear y cancelar) | Docente |
-| **C4** | `UsuarioAlertas` | `GET /api/alertas/` y `?tipo=reposicion` | Encargado |
-| **C5** | `UsuarioMixto` | Mezcla con pesos (`@task(5)`, `@task(3)`, `@task(2)`, `@task(1)`) | Docente |
+### Opción A — Con interfaz web y gráficos en vivo (recomendada)
 
----
-
-## 5. Ejecutar la prueba de carga
-
-### Opción A — Interfaz web (recomendada para la presentación)
-
-1. Lanza Locust copiando y pegando en PowerShell el comando del escenario que pida el docente:
-
-   ```powershell
-   # C1 — Ver inventario (Docente)
-   python -m locust -f carga/locustfile.py --host=https://inventariobackend-0hjz.onrender.com UsuarioVerInventario
-
-   # C2 — Consultar disponibilidad (Docente)
-   python -m locust -f carga/locustfile.py --host=https://inventariobackend-0hjz.onrender.com UsuarioDisponibilidad
-
-   # C3 — Crear y cancelar reserva (Docente)
-   python -m locust -f carga/locustfile.py --host=https://inventariobackend-0hjz.onrender.com UsuarioReservas
-
-   # C4 — Panel de alertas (Encargado)
-   python -m locust -f carga/locustfile.py --host=https://inventariobackend-0hjz.onrender.com UsuarioAlertas
-
-   # C5 — Uso mixto (Docente, el más completo)
-   python -m locust -f carga/locustfile.py --host=https://inventariobackend-0hjz.onrender.com UsuarioMixto
-   ```
-2. Abre **`http://localhost:8089`** en el navegador.
-3. Completa el formulario:
-   - **Number of users:** `10` *(máximo `25` en Render gratuito)*
-   - **Ramp up:** `5`
-   - **Host:** `https://inventariobackend-0hjz.onrender.com`
-4. Haz clic en **Start**.
-5. Muestra en vivo al docente:
-   - **Statistics:** peticiones por endpoint, `% Fails`, `Average (ms)`, `95%ile (ms)` y `Current RPS`.
-   - **Charts:** gráficos en tiempo real de RPS, tiempos de respuesta y usuarios.
-6. Presiona **Stop** arriba a la derecha al terminar (30–60 s) y `Ctrl + C` en la terminal para cerrar Locust.
-
-### Opción B — Por consola (`--headless`)
+**Dónde va:** ejecuta **uno** de estos comandos en **PowerShell**:
 
 ```powershell
-python -m locust -f carga/locustfile.py --headless -u 10 -r 5 -t 1m `
-       --host=https://inventariobackend-0hjz.onrender.com `
-       --csv carga/resultados/demo_render_10 UsuarioMixto
+# C1 — Ver inventario (Docente: listar, buscar y paginar)
+python -m locust -f carga/locustfile.py --host=https://inventariobackend-0hjz.onrender.com UsuarioVerInventario
 ```
+```powershell
+# C2 — Consultar disponibilidad (Docente: unidades libres y salas libres)
+python -m locust -f carga/locustfile.py --host=https://inventariobackend-0hjz.onrender.com UsuarioDisponibilidad
+```
+```powershell
+# C3 — Crear y cancelar reserva (Docente: POST + PATCH)
+python -m locust -f carga/locustfile.py --host=https://inventariobackend-0hjz.onrender.com UsuarioReservas
+```
+```powershell
+# C4 — Panel de alertas (Encargado: endpoint calculado más pesado)
+python -m locust -f carga/locustfile.py --host=https://inventariobackend-0hjz.onrender.com UsuarioAlertas
+```
+```powershell
+# C5 — Uso mixto (Docente: mezcla ponderada, el más completo)
+python -m locust -f carga/locustfile.py --host=https://inventariobackend-0hjz.onrender.com UsuarioMixto
+```
+```powershell
+# Todos los escenarios juntos (sin especificar clase al final)
+python -m locust -f carga/locustfile.py --host=https://inventariobackend-0hjz.onrender.com
+```
+
+**Dónde va ahora:** abre **`http://localhost:8089`** en tu **Navegador**:
+1. **Number of users:** `10` *(si el docente pide subir en Render, máximo `25`)*.
+2. **Ramp up:** `5`.
+3. **Host:** déjalo en `https://inventariobackend-0hjz.onrender.com`.
+4. Presiona **Start**.
+5. Muéstrale las pestañas **`Statistics`** (RPS, promedio, `95%ile`, `% Fails`) y **`Charts`** (gráficos en tiempo real).
+6. Para detener o cambiar de escenario: presiona **Stop** en el navegador, y `Ctrl + C` en PowerShell.
 
 ---
 
-## 6. Si piden correrla en local (`http://127.0.0.1:8000`)
+### Opción B — Por consola sin interfaz (`--headless`, 1 minuto automático)
 
-1. Levanta el backend local en otra terminal (ver sección 2.2 del `README.md`):
+**Dónde va:** en **PowerShell** (si el docente pide correrlo directo por terminal y guardar CSV en `carga/resultados/`):
+
+```powershell
+# C1 (10 o 25 usuarios)
+python -m locust -f carga/locustfile.py --headless -u 10 -r 5 -t 1m --host=https://inventariobackend-0hjz.onrender.com --csv carga/resultados/demo_c1 UsuarioVerInventario
+
+# C2 (10 o 25 usuarios)
+python -m locust -f carga/locustfile.py --headless -u 10 -r 5 -t 1m --host=https://inventariobackend-0hjz.onrender.com --csv carga/resultados/demo_c2 UsuarioDisponibilidad
+
+# C3 (10 o 25 usuarios)
+python -m locust -f carga/locustfile.py --headless -u 10 -r 5 -t 1m --host=https://inventariobackend-0hjz.onrender.com --csv carga/resultados/demo_c3 UsuarioReservas
+
+# C4 (10 o 25 usuarios)
+python -m locust -f carga/locustfile.py --headless -u 10 -r 5 -t 1m --host=https://inventariobackend-0hjz.onrender.com --csv carga/resultados/demo_c4 UsuarioAlertas
+
+# C5 (10 o 25 usuarios)
+python -m locust -f carga/locustfile.py --headless -u 10 -r 5 -t 1m --host=https://inventariobackend-0hjz.onrender.com --csv carga/resultados/demo_c5 UsuarioMixto
+```
+*(Si pide 25 usuarios, cambia `-u 10` por `-u 25`).*
+
+---
+
+## Paso 5: Si el docente pide correrlo en LOCAL (`http://127.0.0.1:8000`)
+
+1. **Dónde va:** en **una primera ventana de PowerShell** (con el `venv` de Django y PostgreSQL corriendo):
    ```powershell
    python manage.py runserver
    ```
-2. En la terminal de Locust, usa la clave local (`prueba123`) y apunta a `http://127.0.0.1:8000`:
+2. **Dónde va:** en **una segunda ventana de PowerShell** (con el `.venv` de Locust activado):
    ```powershell
    $env:SGIL_DOCENTE_PASS = "prueba123"
    $env:SGIL_ENCARGADO_PASS = "prueba123"
@@ -162,11 +136,32 @@ python -m locust -f carga/locustfile.py --headless -u 10 -r 5 -t 1m `
 
    python -m locust -f carga/locustfile.py --host=http://127.0.0.1:8000 UsuarioMixto
    ```
+3. **Dónde va:** abre **`http://localhost:8089`** en el **Navegador** (en local puedes probar con `10`, `25` o `50` usuarios).
 
 ---
 
-## 7. Cómo respaldar la veracidad de los resultados
+## Paso 6: Si el docente pide correr los tests unitarios de Reservas (Django)
 
-- **En vivo:** las pestañas `Statistics` y `Charts` muestran tráfico HTTP real contra Render (y en `Failures` se registran códigos HTTP reales como `502` o `403` si el servidor se satura).
-- **CSV de respaldo:** las corridas headless guardan los archivos `*_stats.csv` y `*_failures.csv` en `carga/resultados/` (ignorados por `.gitignore`). Los valores de `docs/pruebas-carga.md` salen directamente de la fila `Aggregated` de esos CSV.
-- **Explicación clave:** en `on_start()`, cada usuario simulado pide su token una sola vez (`POST /api/token/`, hash PBKDF2) y lo envía en `Authorization: Token <clave>` para las tareas siguientes. Con 10 usuarios en Render todas las pruebas dan `0 %` de error; con 25 usuarios el cuello de botella es la CPU gratuita (0,1 CPU) durante los logins simultáneos y `/api/alertas/` (C4) por recorrer los 150 recursos.
+**Dónde va:** en **PowerShell** (con el `venv` de Django y PostgreSQL corriendo, ver `docs/pruebas.md`):
+
+```powershell
+# Todos los 18 tests de reservas y disponibilidad
+python manage.py test reservas
+
+# Solo un test específico (ejemplo: no reservar más de lo disponible)
+python manage.py test reservas.tests.TestsValidacionDisponibilidad.test_reservar_mas_de_lo_disponible_da_400
+
+# Solo un test de /api/disponibilidad/
+python manage.py test reservas.tests.TestsDisponibilidadCalculo.test_con_reservas_descuenta_las_ocupadas
+```
+
+---
+
+## Paso 7: Cómo demostrar veracidad y qué explicar en la defensa
+
+- **Pruebas en vivo:** `Statistics` y `Charts` muestran las peticiones reales hacia Render y sus tiempos reales de respuesta (y en `Failures` quedan los códigos HTTP reales como `502` o `403` si se satura).
+- **Resultados documentados:** en **`docs/pruebas-carga.md`** están las tablas con todas las corridas (local 10/25/50 y Render 10/25) sacadas de los archivos `*_stats.csv` en `carga/resultados/`.
+- **Qué explicar en 30 segundos:**
+  1. En `on_start()`, cada usuario simulado hace un único `POST /api/token/` y guarda `Authorization: Token <clave>` para el resto de sus peticiones.
+  2. En **local** soportó hasta 50 usuarios con `0 %` de error (p95 ≤ 300 ms).
+  3. En **Render** (plan gratuito de 0,1 CPU con 150 recursos reales), con **10 usuarios** todos los escenarios dieron **`0 %` de error**; con **25 usuarios**, el cuello de botella es la CPU durante los 25 logins simultáneos (hash PBKDF2) y `GET /api/alertas/` (C4) por recorrer los 150 recursos.
