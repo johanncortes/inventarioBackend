@@ -42,9 +42,9 @@ pip install -r carga/requirements.txt
 
 ```powershell
 $env:SGIL_DOCENTE_USER = "docente@prueba.cl"
-$env:SGIL_DOCENTE_PASS = "<clave_docente_render>"
+$env:SGIL_DOCENTE_PASS = "ICCI2026!"
 $env:SGIL_ENCARGADO_USER = "encargado@prueba.cl"
-$env:SGIL_ENCARGADO_PASS = "<clave_encargado_render>"
+$env:SGIL_ENCARGADO_PASS = "ICCI2026!"
 $env:SGIL_RECURSO_ID = "4"
 $env:SGIL_SALA_ID = "1"
 ```
