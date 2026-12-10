@@ -35,7 +35,11 @@ class UnidadInline(admin.TabularInline):
 
 @admin.register(Recurso)
 class RecursoAdmin(admin.ModelAdmin):
-    list_display = ['nombre', 'categoria', 'codigo_ubicacion', 'cantidad_disponible', 'fecha_adquisicion']
+    # "id" es el mismo número que aparece en la URL de la ficha del front (/inventario/<id>).
+    list_display = ['id', 'nombre', 'categoria', 'codigo_ubicacion', 'cantidad_disponible', 'fecha_adquisicion']
+    # El más nuevo primero: el id crece con cada recurso agregado, así lo último que
+    # agregó el encargado desde el front aparece arriba (el modelo ordena por nombre).
+    ordering = ['-id']
     list_filter = ['categoria', 'sala__torre', 'sala']
     search_fields = ['nombre', 'marca', 'numero_serie']
     inlines = [UnidadInline]
